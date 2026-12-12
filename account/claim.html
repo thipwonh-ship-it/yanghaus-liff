@@ -165,7 +165,7 @@
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
-const PAGE_VERSION = '2026-12-12a';
+const PAGE_VERSION = '2026-12-12b';
 const LIFF_ID = '2012109669-N03WhvLZ';   // LIFF app "YH ตั้งเบิก" ใน channel "YH ขนส่ง Login" (Endpoint = หน้านี้)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxm5fuyVniisAk14alXdzSMDsvrf_iQ_lI6Ti6hDDPOs--PSsZMVabqC_OwOP7Paa0SWA/exec';   // หลังบ้านเดียวกับจดบัญชี
 const BIZ_LABEL = { 'YANG Haus': 'ยาง', 'ปริ้นเตอร์': 'ปริ้นเตอร์', 'ส่วนกลาง': 'ส่วนกลาง' };
@@ -367,11 +367,11 @@ function renderPending() {
   if (!r.items.length) { $('waitList').innerHTML = '<div class="card center"><b>ไม่มีรายการรออนุมัติ</b>มีคนส่งเบิกเข้ามาเมื่อไร จะขึ้นที่นี่</div>'; $('apBox').classList.add('hide'); return; }
   $('waitList').innerHTML = `<div class="hint" style="margin:0 2px 8px">รออนุมัติ ${r.items.length} รายการ · รวม ${fmt(r.total)} บาท · ติ๊กได้หลายใบ</div>` + r.items.map(c => {
     const p = pick_[c.id], id = esc(c.id);
-    const head = `<div class="top">${c.mine ? '' : `<input type="checkbox" aria-label="เลือก ${id}" ${p.on ? 'checked' : ''} onchange="tick('${id}',this.checked)">`}
+    const head = `<div class="top">${c.lock ? '' : `<input type="checkbox" aria-label="เลือก ${id}" ${p.on ? 'checked' : ''} onchange="tick('${id}',this.checked)">`}
         <div class="t"><b>${esc(c.by)} · ${esc(c.items)}</b>${dth(c.date)}${c.vendor ? ' · ' + esc(c.vendor) : ''}${c.note ? '<br>หมายเหตุ: ' + esc(c.note) : ''}<br>
           <a href="${esc(c.photo)}" target="_blank" rel="noopener">ดูใบเสร็จ</a> <span class="hint">· ${id}</span></div>
         <div class="amt">${fmt(c.total)}</div></div>`;
-    if (c.mine) return `<div class="cl" id="cl_${id}">${head}<div class="own">ใบเบิกของคุณเอง — อนุมัติเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ</div></div>`;
+    if (c.lock) return `<div class="cl" id="cl_${id}">${head}<div class="own">${c.lock === 'own' ? 'ใบเบิกของคุณเอง — อนุมัติเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ' : 'ใบนี้ต้องให้เจ้าของอนุมัติ — บัญชีนี้อนุมัติได้เฉพาะใบเบิกของเจ้าของ'}</div></div>`;
     const buy = p.target === 'buy';
     return `<div class="cl ${p.on ? 'on' : ''}" id="cl_${id}">${head}
       <label>ลงบัญชีที่</label>
@@ -392,7 +392,7 @@ function renderPending() {
 }
 const instOk = v => Number.isInteger(v) && v >= 1 && v <= 60;
 function instHint(c, p) { return !instOk(p.inst) ? 'ใส่เลข 1–60' : p.inst > 1 ? 'ผ่อนคืน ' + p.inst + ' งวด · งวดละ ' + fmt(c.total / p.inst) + ' บาท' : ''; }
-function chosen() { return pend.items.filter(c => !c.mine && pick_[c.id] && pick_[c.id].on); }
+function chosen() { return pend.items.filter(c => !c.lock && pick_[c.id] && pick_[c.id].on); }
 function tick(id, on) { pick_[id].on = on; $('cl_' + id).classList.toggle('on', on); renderApprove(); }
 function setBiz(id, b) { pick_[id].business = b; if (!pick_[id].on) pick_[id].on = true; renderPending(); }
 function setTarget(id, t) { pick_[id].target = t; if (!pick_[id].on) pick_[id].on = true; renderPending(); }

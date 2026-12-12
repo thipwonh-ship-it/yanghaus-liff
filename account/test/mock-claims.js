@@ -43,7 +43,8 @@ function freshBook() {
     'ค่าใช้จ่าย': new Sheet('ค่าใช้จ่าย', [['วันที่', 'ธุรกิจ', 'ประเภท', 'รายละเอียด', 'ยอด', 'มีใบกำกับ', 'ฐาน', 'VAT', 'ผู้ขาย', 'อ้างอิง', 'หมายเหตุ', 'เลขใบกำกับ'],
       [D('2026-12-01'), 'YANG Haus', 'อื่นๆ', 'ของเดิม', 999, false, '', '', 'ร้านเดิม', '', '', '']]),
     'ซื้อ': new Sheet('ซื้อ', [['วันที่', 'ธุรกิจ', 'ซัพพลายเออร์', 'สินค้า', 'จำนวน', 'ยอด']]),
-    'ผู้ใช้': new Sheet('ผู้ใช้', [['userId', 'ชื่อ LINE', 'บทบาท', 'วันที่ขอ', 'หมายเหตุ'], ['U_DEEN', 'ดีน', 'พนักงาน', '', '']]),
+    'ผู้ใช้': new Sheet('ผู้ใช้', [['userId', 'ชื่อ LINE', 'บทบาท', 'วันที่ขอ', 'หมายเหตุ'], ['U_DEEN', 'ดีน', 'พนักงาน', '', ''],
+      ['U_OI', 'อ้อย', 'ผู้ดูแล', '', '', 'เฉพาะเจ้าของ']]),   // อ้อย อยู่ทั้ง COD_ADMINS และถูกจำกัดในแท็บ → ต้องถูกจำกัด
   };
 }
 let book = freshBook();
@@ -109,8 +110,9 @@ r = add('oi', { vendor: 'จีจี้ล้อซิ่ง', items: 'ล้�
 // ---- 2. รายการรออนุมัติ + ธงใบของตัวเอง
 r = call('thip', { action: 'claimPending' });
 ok('รออนุมัติ 4 ใบ', r.ok && r.items.length === 4 && r.total === 41056, r.total);
-ok('ธง mine: Thipwon เห็นใบแอร์เป็นของตัวเอง', r.items.find(c => c.id === cAir).mine === true && r.items.find(c => c.id === cFilm).mine === false);
-ok('ธง mine: อ้อย เห็นใบฟิล์มเป็นของตัวเอง', call('oi', { action: 'claimPending' }).items.find(c => c.id === cFilm).mine === true);
+ok('Thipwon: ใบแอร์ล็อก own · ใบอื่นอนุมัติได้', r.items.find(c => c.id === cAir).lock === 'own' && r.items.find(c => c.id === cFilm).lock === '' && r.items.find(c => c.id === cDeen).lock === '');
+const po = call('oi', { action: 'claimPending' }).items;
+ok('อ้อย: ใบตัวเอง own · ใบดีน limited · ใบ Thipwon อนุมัติได้', po.find(c => c.id === cFilm).lock === 'own' && po.find(c => c.id === cDeen).lock === 'limited' && po.find(c => c.id === cAir).lock === '', po.map(c => c.lock));
 
 // ---- 3. อนุมัติ: ห้ามอนุมัติใบตัวเอง + ตรวจทั้งชุดก่อนบันทึก
 const e0 = expRows();
@@ -118,6 +120,10 @@ r = call('thip', { action: 'claimApprove', items: [{ id: cAir, business: 'YANG H
 ok('Thipwon อนุมัติใบตัวเองไม่ได้', !r.ok && /ของตัวเองไม่ได้/.test(r.error), r);
 r = call('oi', { action: 'claimApprove', items: [{ id: cFilm, business: 'YANG Haus' }] });
 ok('อ้อย อนุมัติใบตัวเองไม่ได้', !r.ok && /ของตัวเองไม่ได้/.test(r.error), r);
+r = call('oi', { action: 'claimApprove', items: [{ id: cDeen, business: 'YANG Haus' }] });
+ok('อ้อย อนุมัติใบของดีนไม่ได้', !r.ok && /เฉพาะใบเบิกของเจ้าของ/.test(r.error) && claimRow(cDeen)[9] === 'รออนุมัติ', r);
+r = call('oi', { action: 'claimApprove', items: [{ id: cAir, business: 'YANG Haus' }, { id: cDeen, business: 'YANG Haus' }] });
+ok('อ้อย: ชุดที่มีใบของดีนปน = ไม่บันทึกทั้งชุด', !r.ok && claimRow(cAir)[9] === 'รออนุมัติ');
 r = call('thip', { action: 'claimApprove', items: [{ id: cDeen, business: 'YANG Haus' }, { id: cAir, business: 'YANG Haus' }] });
 ok('ชุดที่มีใบตัวเองปน = ไม่บันทึกทั้งชุด', !r.ok && expRows() === e0 && claimRow(cDeen)[9] === 'รออนุมัติ');
 r = call('thip', { action: 'claimApprove', items: [{ id: cDeen }] });

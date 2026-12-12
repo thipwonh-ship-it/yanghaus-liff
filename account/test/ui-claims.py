@@ -6,7 +6,7 @@ ADMIN = sys.argv[1] if len(sys.argv) > 1 else '1'
 STUB = """
 window.__calls = [];
 window.liff = { init: async()=>{}, isLoggedIn: ()=>true, getIDToken: ()=>'tok', getDecodedIDToken: ()=>({sub:'U_THIP'}), isInClient: ()=>true };
-const C = (o)=>Object.assign({sent:'2026-12-12',date:'2026-12-12',photo:'https://x/y',status:'รออนุมัติ',category:'อื่นๆ',method:'',paid:'',reason:'',hasVat:false,invNo:'',note:'',approver:'',ref:'',inst:1,paidAmt:0,due:0,instPaid:0,mine:false},o,{per:(o.total/(o.inst||1))});
+const C = (o)=>Object.assign({sent:'2026-12-12',date:'2026-12-12',photo:'https://x/y',status:'รออนุมัติ',category:'อื่นๆ',method:'',paid:'',reason:'',hasVat:false,invNo:'',note:'',approver:'',ref:'',inst:1,paidAmt:0,due:0,instPaid:0,mine:false,lock:''},o,{per:(o.total/(o.inst||1))});
 const state = { approved:false, repaid:false };
 window.fetch = async (url, opt) => {
   const q = JSON.parse(opt.body); window.__calls.push(q);
@@ -14,8 +14,8 @@ window.fetch = async (url, opt) => {
   const admin = %s;
   if (q.action==='whoami') r = {ok:true,userId:'U_THIP',name:'Thipwon',admin:admin,staff:!admin,sess:'s'};
   else if (q.action==='claimPending') r = {ok:true,total:10056,dueCount:state.approved?3:2,dueTotal:31000,business:['YANG Haus','ปริ้นเตอร์','ส่วนกลาง'],categories:['อุปกรณ์/วัสดุ','ค่าแพ็ค','อื่นๆ'],
-     items: state.approved ? [C({id:'CL261212-003',by:'Thipwon',items:'ตู้เย็นหน้าร้าน',vendor:'โฮมโปร',total:20000,mine:true})] :
-       [C({id:'CL261212-001',by:'อ้อย',items:'ฟิล์มยืด x12',vendor:'alileeshop',total:556}),C({id:'CL261212-002',by:'อ้อย',items:'ล้อ 7712 17 4/100 x4',vendor:'จีจี้ล้อซิ่ง',total:9500}),C({id:'CL261212-003',by:'Thipwon',items:'ตู้เย็นหน้าร้าน',vendor:'โฮมโปร',total:20000,mine:true})]};
+     items: state.approved ? [C({id:'CL261212-003',by:'Thipwon',items:'ตู้เย็นหน้าร้าน',vendor:'โฮมโปร',total:20000,mine:true,lock:'own'})] :
+       [C({id:'CL261212-001',by:'อ้อย',items:'ฟิล์มยืด x12',vendor:'alileeshop',total:556}),C({id:'CL261212-002',by:'อ้อย',items:'ล้อ 7712 17 4/100 x4',vendor:'จีจี้ล้อซิ่ง',total:9500}),C({id:'CL261212-003',by:'Thipwon',items:'ตู้เย็นหน้าร้าน',vendor:'โฮมโปร',total:20000,mine:true,lock:'own'})]};
   else if (q.action==='claimApprove') { state.approved=true; r = {ok:true,count:q.items.length,sum:10056}; }
   else if (q.action==='claimDue') r = {ok:true,total:state.repaid?28000:31000,
      people:[{key:'U_THIP',by:'Thipwon',due:state.repaid?27000:30000,items:[C({id:'CL261210-001',by:'Thipwon',items:'แอร์หน้าร้าน',vendor:'โฮมโปร',total:30000,status:'ค้างจ่ายคืน',inst:10,paidAmt:state.repaid?3000:0,due:state.repaid?27000:30000,instPaid:state.repaid?1:0,ref:'ค่าใช้จ่าย แถว 231'})]},

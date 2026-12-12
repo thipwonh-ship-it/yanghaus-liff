@@ -378,16 +378,17 @@ function userSheet_(ss) {
     sh = ss.insertSheet(TAB_USER);
     sh.getRange(1, 1, 1, 5).setValues([['userId', 'ชื่อ LINE', 'บทบาท', 'วันที่ขอ', 'หมายเหตุ']]).setFontWeight('bold');
     sh.getRange('A:A').setNumberFormat('@'); sh.setFrozenRows(1);
-    sh.getRange('G1').setValue('บทบาท: ผู้ดูแล = ใช้ได้ทุกอย่าง · พนักงาน = ส่ง COD + ตั้งเบิก · รออนุมัติ / ปิด = ใช้ไม่ได้ · คอลัมน์ B แก้เป็นชื่อเล่นได้ ระบบจะใช้ชื่อนี้');
+    sh.getRange('F1').setValue('อนุมัติเบิก').setFontWeight('bold');
+    sh.getRange('G1').setValue('บทบาท: ผู้ดูแล = ใช้ได้ทุกอย่าง · พนักงาน = ส่ง COD + ตั้งเบิก · รออนุมัติ / ปิด = ใช้ไม่ได้ · คอลัมน์ B แก้เป็นชื่อเล่นได้ ระบบจะใช้ชื่อนี้ · คอลัมน์ F = เฉพาะเจ้าของ → ผู้ดูแลคนนี้อนุมัติเบิกได้เฉพาะใบของเจ้าของ');
   }
   return sh;
 }
 function users_(sh) {
   const last = sh.getLastRow(), out = {};
   if (last < 2) return out;
-  sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
+  sh.getRange(2, 1, last - 1, 6).getValues().forEach(function (r) {
     const id = String(r[0] || '').trim();
-    if (id) out[id] = { name: String(r[1] || ''), role: String(r[2] || '').trim() };
+    if (id) out[id] = { name: String(r[1] || ''), role: String(r[2] || '').trim(), approve: String(r[5] || '').trim() };   // F = อนุมัติเบิก
   });
   return out;
 }
@@ -751,6 +752,17 @@ const CLAIM_HEAD = ['เลขที่', 'วันที่ส่ง', 'ผู
   'จำนวนงวด', 'จ่ายคืนแล้ว', 'ลงที่'];
 const REPAY_HEAD = ['ชุดจ่าย', 'วันที่จ่าย', 'ผู้รับ', 'userId', 'ยอด', 'วิธีจ่าย', 'สลิป', 'ใบเบิก (เลขที่:ยอด)', 'ผู้บันทึก', 'เวลาบันทึก'];
 const MAX_INSTALLMENTS = 60;
+/* สิทธิ์อนุมัติเบิก (Thipwon ตัดสิน 12 ธ.ค. 2026): ไม่มีใครอนุมัติใบของตัวเองได้ ·
+   ผู้ดูแลที่แท็บ ผู้ใช้ คอลัมน์ F "อนุมัติเบิก" = เฉพาะเจ้าของ (คุณอ้อย) อนุมัติได้เฉพาะใบของผู้ดูแลที่ไม่ถูกจำกัด (Thipwon) ·
+   ผู้ดูแลที่ไม่ถูกจำกัด อนุมัติได้ทุกใบยกเว้นของตัวเอง · คืน '' = อนุมัติได้ / 'own' / 'limited' */
+const APPROVE_LIMITED = 'เฉพาะเจ้าของ';
+function claimLock_(c, u, us) {
+  if (c.userId && c.userId === u.userId) return 'own';
+  const lim = function (id) { return !!(us[id] && us[id].approve === APPROVE_LIMITED); };
+  if (!lim(u.userId)) return '';
+  const fullAdmin = !!c.userId && (isAdmin_(c.userId) || (us[c.userId] && us[c.userId].role === ROLE_ADMIN)) && !lim(c.userId);
+  return fullAdmin ? '' : 'limited';
+}
 const r2_ = n => Math.round((Number(n) || 0) * 100) / 100;
 function claimSheet_(ss) {
   let sh = ss.getSheetByName(TAB_CLAIM);
@@ -797,14 +809,14 @@ function claimRows_(sh) {
       inst: inst, paidAmt: paidAmt, due: status === CL_DUE ? r2_(total - paidAmt) : 0, target: String(r[25] || '') };
   }).filter(function (c) { return c.id; });
 }
-/* per = ยอดต่องวด · instPaid = จ่ายครบไปแล้วกี่งวด (ปัดลง) · mine = ใบของคนที่กำลังดู (อนุมัติเองไม่ได้) */
-function claimPublic_(c, u) {
+/* per = ยอดต่องวด · instPaid = จ่ายครบไปแล้วกี่งวด (ปัดลง) · mine = ใบของคนที่กำลังดู · lock = เหตุที่คนนี้อนุมัติใบนี้ไม่ได้ (ส่ง us มาเมื่อต้องการ) */
+function claimPublic_(c, u, us) {
   const per = r2_(c.total / c.inst);
   return { id: c.id, sent: c.sent, by: c.by, date: c.date, vendor: c.vendor, items: c.items, total: c.total, photo: c.photo, status: c.status,
     category: c.category, method: c.method, paid: c.paid, reason: c.reason, hasVat: c.hasVat, invNo: c.invNo, note: c.note,
     approver: c.approver, ref: c.ref, inst: c.inst, per: per, paidAmt: c.paidAmt, due: c.due,
     instPaid: c.status === CL_PAID ? c.inst : per > 0 ? Math.min(c.inst, Math.floor((c.paidAmt + 0.005) / per)) : 0,
-    mine: !!(u && c.userId && c.userId === u.userId) };
+    mine: !!(u && c.userId && c.userId === u.userId), lock: u && us ? claimLock_(c, u, us) : '' };
 }
 const safeName_ = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40);
 
@@ -853,11 +865,12 @@ function claimMine_(u) {
 
 /* ผู้ดูแล: รายการรออนุมัติทั้งหมด + ตัวเลือกธุรกิจ/ประเภท + ยอดค้างจ่ายคืนรวม (ไว้ขึ้นที่แท็บ) */
 function claimPending_(u) {
-  const rows = claimRows_(claimSheet_(SpreadsheetApp.openById(SHEET_ID)));
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const rows = claimRows_(claimSheet_(ss)), us = users_(userSheet_(ss));
   const cfg = getConfig_();
   const wait = rows.filter(function (c) { return c.status === CL_WAIT; });
   const dueRows = rows.filter(function (c) { return c.status === CL_DUE; });
-  return { ok: true, items: wait.map(function (c) { return claimPublic_(c, u); }), total: r2_(wait.reduce(function (t, c) { return t + c.total; }, 0)),
+  return { ok: true, items: wait.map(function (c) { return claimPublic_(c, u, us); }), total: r2_(wait.reduce(function (t, c) { return t + c.total; }, 0)),
     dueTotal: r2_(dueRows.reduce(function (t, c) { return t + c.due; }, 0)), dueCount: dueRows.length,
     business: cfg.business, categories: cfg.categories };
 }
@@ -898,7 +911,7 @@ function claimApprove_(req, u) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'มีคนกำลังอนุมัติอยู่ รอสักครู่แล้วลองใหม่' };
   try {
-    const sh = claimSheet_(ss), byId = {};
+    const sh = claimSheet_(ss), byId = {}, us = users_(userSheet_(ss));
     claimRows_(sh).forEach(function (c) { byId[c.id] = c; });
     const errs = [], todo = [], seen = {};
     list.forEach(function (it) {
@@ -906,7 +919,9 @@ function claimApprove_(req, u) {
       if (!c) return errs.push(id + ': ไม่พบรายการ');
       if (seen[id]) return; seen[id] = true;
       if (c.status !== CL_WAIT) return errs.push(id + ': สถานะเป็น ' + c.status + ' แล้ว (มีคนทำไปก่อน)');
-      if (c.userId && c.userId === u.userId) return errs.push(id + ': อนุมัติใบเบิกของตัวเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ');
+      const lock = claimLock_(c, u, us);
+      if (lock === 'own') return errs.push(id + ': อนุมัติใบเบิกของตัวเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ');
+      if (lock) return errs.push(id + ': บัญชีนี้อนุมัติได้เฉพาะใบเบิกของเจ้าของ ใบนี้ต้องให้เจ้าของอนุมัติ');
       const target = it.target === 'buy' ? 'buy' : 'exp';
       const business = target === 'buy' ? 'YANG Haus' : String(it.business || '');
       if (cfg.business.indexOf(business) < 0) return errs.push(id + ': ยังไม่ได้เลือกธุรกิจ');
