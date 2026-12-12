@@ -30,6 +30,7 @@ const ROLE_ADMIN = 'ผู้ดูแล', ROLE_STAFF = 'พนักงาน'
 const MAX_PENDING = 30;       // กันคนนอกที่ได้ลิงก์มากดจนแท็บผู้ใช้บวม
 const SESS_SEC = 21600;       // อายุ session 6 ชม. (ID token ของ LINE หมดใน ~1 ชม. → กรอกฟอร์มนานไม่หลุด)
 const CL_WAIT = 'รออนุมัติ', CL_DUE = 'ค้างจ่ายคืน', CL_PAID = 'จ่ายคืนครบ', CL_REJECT = 'ตีกลับ';
+const CL_CANCEL = 'ยกเลิก';      // คนเบิกลบใบของตัวเองก่อนอนุมัติ — แถวยังอยู่ในชีท (เลขที่ไม่ซ้ำ) แต่ไม่แสดงในหน้าจอ
 const CL_PAID_OLD = 'จ่ายแล้ว';   // สถานะรุ่นก่อน 2026-12-12 (อนุมัติ = จ่ายแล้ว) อ่านเป็น จ่ายคืนครบ
 const TAB_REPAY = 'จ่ายคืน';
 const SUB_CLAIM = 'ตั้งเบิก (รออนุมัติ)';
@@ -46,7 +47,7 @@ function doGet() {
 }
 
 /* action ที่พนักงานใช้ได้ (นอกนั้นต้องเป็นผู้ดูแล) · save ดูตาม type: cod = พนักงานได้ */
-const STAFF_ACTIONS = ['config', 'read', 'claimAdd', 'claimMine'];
+const STAFF_ACTIONS = ['config', 'read', 'claimAdd', 'claimEdit', 'claimCancel', 'claimMine'];
 
 function doPost(e) {
   try {
@@ -69,6 +70,8 @@ function doPost(e) {
       case 'stockList':  return json_(stockList_());
       case 'stockSave':  return json_(stockSave_(req));
       case 'claimAdd':     return json_(claimAdd_(req, u));
+      case 'claimEdit':    return json_(claimEdit_(req, u));
+      case 'claimCancel':  return json_(claimCancel_(req, u));
       case 'claimMine':    return json_(claimMine_(u));
       case 'claimPending': return json_(claimPending_(u));
       case 'claimApprove': return json_(claimApprove_(req, u));
@@ -836,7 +839,7 @@ function claimAdd_(r, u) {
   try {
     const sh = claimSheet_(ss), rows = claimRows_(sh);
     const dup = rows.filter(function (c) {
-      if (c.status === CL_REJECT) return false;
+      if (c.status === CL_REJECT || c.status === CL_CANCEL) return false;
       if (invNo && c.invNo && norm(c.invNo) === norm(invNo)) return true;
       return c.date === ymd && Math.abs(c.total - total) < 0.005 && norm(c.vendor) === norm(vendor);
     })[0];
@@ -855,9 +858,67 @@ function claimAdd_(r, u) {
   } finally { lock.releaseLock(); }
 }
 
+/* คนเบิกแก้ใบของตัวเองได้ ตราบที่ยังเป็น รออนุมัติ (Thipwon สั่ง 12 ธ.ค. 2026): ยอด วันที่ รายละเอียด ร้าน หมายเหตุ · ส่งรูปใหม่มาด้วย = เปลี่ยนรูป
+   อนุมัติ/ตีกลับ/จ่ายแล้ว = แก้ไม่ได้ · แก้ใบของคนอื่นไม่ได้ (รวมผู้ดูแล) */
+function claimEdit_(r, u) {
+  const id = String(r.id || '').trim();
+  const total = r2_(r.total);
+  if (!(total > 0)) return { ok: false, error: 'ต้องใส่ยอดเงินที่เบิก' };
+  const items = String(r.items || '').trim().slice(0, 200);
+  if (!items) return { ok: false, error: 'ต้องใส่ว่าเบิกค่าอะไร' };
+  const d = parseDate_(r.date), ymd = Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM-dd');
+  const vendor = String(r.vendor || '').trim().slice(0, 120);
+  const norm = v => String(v || '').replace(/\s+/g, '').toLowerCase();
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'ระบบกำลังบันทึกรายการอื่น ลองใหม่อีกครั้ง' };
+  try {
+    const sh = claimSheet_(ss), rows = claimRows_(sh);
+    const c = rows.filter(function (x) { return x.id === id; })[0];
+    if (!c) return { ok: false, error: 'ไม่พบรายการ ' + id };
+    if (!c.userId || c.userId !== u.userId) return { ok: false, error: 'แก้ได้เฉพาะใบเบิกของตัวเอง' };
+    if (c.status !== CL_WAIT) return { ok: false, error: id + ' สถานะเป็น ' + c.status + ' แล้ว แก้ไม่ได้ (แก้ได้เฉพาะใบที่ยังรออนุมัติ)' };
+    const invNo = r.image ? String(r.invoiceNo || '').trim().slice(0, 60) : c.invNo;
+    const dup = rows.filter(function (x) {
+      if (x.id === id || x.status === CL_REJECT || x.status === CL_CANCEL) return false;
+      if (invNo && x.invNo && norm(x.invNo) === norm(invNo)) return true;
+      return x.date === ymd && Math.abs(x.total - total) < 0.005 && norm(x.vendor) === norm(vendor);
+    })[0];
+    if (dup) return { ok: false, dup: true, error: 'แก้แล้วจะซ้ำกับใบ ' + dup.id + ' (โดย ' + dup.by + ' สถานะ ' + dup.status + ')' };
+    sh.getRange(c.row, 5, 1, 4).setValues([[d, vendor, items, total]]);
+    sh.getRange(c.row, 22).setValue(String(r.note || '').slice(0, 200));
+    if (r.image) {   // เปลี่ยนรูป: เก็บรูปใหม่ ไม่ลบรูปเดิมใน Drive
+      const folder = getOrCreate_(getOrCreate_(DriveApp.getFolderById(FOLDER_ID), Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM')), SUB_CLAIM);
+      const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(r.image), r.mime || 'image/jpeg',
+        ymd + '_' + id + '_' + (safeName_(vendor) || 'receipt') + '_' + total.toFixed(2) + '_แก้.jpg'));
+      sh.getRange(c.row, 9).setValue(file.getUrl());
+      sh.getRange(c.row, 12).setValue(String(r.category || ''));
+      sh.getRange(c.row, 19, 1, 3).setValues([[r.hasVat === true, invNo, String(r.taxId || '').replace(/\D/g, '').slice(0, 13)]]);
+    }
+    return { ok: true, id: id, total: total, newPhoto: !!r.image };
+  } finally { lock.releaseLock(); }
+}
+
+/* คนเบิกลบใบของตัวเองได้ ตราบที่ยังเป็น รออนุมัติ: เปลี่ยนสถานะเป็น ยกเลิก (ไม่ลบแถว — กันเลขที่ CL ซ้ำ และยังตรวจย้อนหลังได้) · ยังไม่เคยลงบัญชี จึงไม่มีอะไรต้องแก้ในแท็บอื่น */
+function claimCancel_(req, u) {
+  const id = String(req.id || '').trim();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'ระบบกำลังบันทึกรายการอื่น ลองใหม่อีกครั้ง' };
+  try {
+    const sh = claimSheet_(SpreadsheetApp.openById(SHEET_ID));
+    const c = claimRows_(sh).filter(function (x) { return x.id === id; })[0];
+    if (!c) return { ok: false, error: 'ไม่พบรายการ ' + id };
+    if (!c.userId || c.userId !== u.userId) return { ok: false, error: 'ลบได้เฉพาะใบเบิกของตัวเอง' };
+    if (c.status !== CL_WAIT) return { ok: false, error: id + ' สถานะเป็น ' + c.status + ' แล้ว ลบไม่ได้ (ลบได้เฉพาะใบที่ยังรออนุมัติ)' };
+    sh.getRange(c.row, 10).setValue(CL_CANCEL);
+    sh.getRange(c.row, 17).setValue('ผู้เบิกลบเอง ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd/M HH:mm'));
+    return { ok: true, id: id };
+  } finally { lock.releaseLock(); }
+}
+
 /* รายการของตัวเอง (ล่าสุด 30) + ยอดที่บริษัทยังค้างคืนตัวเอง */
 function claimMine_(u) {
-  const rows = claimRows_(claimSheet_(SpreadsheetApp.openById(SHEET_ID))).filter(function (c) { return c.userId === u.userId; });
+  const rows = claimRows_(claimSheet_(SpreadsheetApp.openById(SHEET_ID))).filter(function (c) { return c.userId === u.userId && c.status !== CL_CANCEL; });
   return { ok: true, items: rows.slice(-30).reverse().map(function (c) { return claimPublic_(c, u); }),
     due: r2_(rows.reduce(function (t, c) { return t + c.due; }, 0)),
     me: { userId: u.userId, name: u.name, role: u.role, admin: u.admin } };

@@ -84,7 +84,7 @@ cache['s:' + SESS.deen] = JSON.stringify({ userId: 'U_DEEN', name: 'ดีน' }
 cache['s:' + SESS.big] = JSON.stringify({ userId: 'U_BIG', name: 'บิ๊ก' });
 const call = (who, o) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(Object.assign({ sess: SESS[who] }, o)) } }).text);
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, row;
 function ok(name, cond, extra) { if (cond) pass++; else { fail++; console.log('✗ ' + name + (extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); } }
 const claimRow = id => book['ตั้งเบิก'].d.find(r => r[0] === id);
 const expRows = () => book['ค่าใช้จ่าย'].getLastRow() - 1, buyRows = () => book['ซื้อ'].getLastRow() - 1;
@@ -106,6 +106,33 @@ r = add('thip', { vendor: 'โฮมโปร', items: 'แอร์หน้า
 ok('ผู้ดูแลส่งเบิกเองได้', r.ok, r);
 r = add('oi', { vendor: 'alileeshop', items: 'ฟิล์มยืด x12', total: 556 }); const cFilm = r.id;
 r = add('oi', { vendor: 'จีจี้ล้อซิ่ง', items: 'ล้อ 7712 17 4/100 x4', total: 9500 }); const cWheel = r.id;
+
+// ---- 1ข. แก้ไขใบของตัวเองก่อนอนุมัติ
+r = add('deen', { vendor: 'ร้านแก้', items: 'พิมพ์ผิด', total: 111, note: 'เดิม' }); const cEd = r.id;
+r = call('deen', { action: 'claimEdit', id: cEd, total: 150, date: '2026-12-11', items: 'เทปกาว', vendor: 'ร้านแก้ 2', note: 'ผ่อน 3 งวด' });
+ok('คนเบิกแก้ใบที่รออนุมัติได้', r.ok && r.total === 150 && r.newPhoto === false, r);
+row = claimRow(cEd);
+ok('ค่าใหม่ลงครบ รูปเดิมอยู่', row[7] === 150 && row[6] === 'เทปกาว' && row[5] === 'ร้านแก้ 2' && row[21] === 'ผ่อน 3 งวด' && sandbox.Utilities.formatDate(row[4], '', 'yyyy-MM-dd') === '2026-12-11' && /drive\.example/.test(row[8]) && row[9] === 'รออนุมัติ');
+const oldPhoto = row[8];
+r = call('deen', { action: 'claimEdit', id: cEd, total: 150, date: '2026-12-11', items: 'เทปกาว', vendor: 'ร้านแก้ 2', image: 'bmV3', hasVat: true, invoiceNo: 'INV-9' });
+ok('ส่งรูปใหม่ = เปลี่ยนรูป + เลขใบกำกับ', r.ok && r.newPhoto && claimRow(cEd)[8] !== oldPhoto && claimRow(cEd)[19] === 'INV-9' && claimRow(cEd)[18] === true);
+ok('แก้ใบของคนอื่นไม่ได้ (แม้เป็นผู้ดูแล)', /ของตัวเอง/.test(call('thip', { action: 'claimEdit', id: cEd, total: 1, items: 'x' }).error) && claimRow(cEd)[7] === 150);
+ok('แก้ให้ยอดเป็น 0 ไม่ได้', !call('deen', { action: 'claimEdit', id: cEd, total: 0, items: 'x' }).ok);
+ok('แก้แล้วซ้ำกับใบอื่น = ไม่ผ่าน', call('deen', { action: 'claimEdit', id: cEd, total: 1000, date: '2026-12-12', items: 'ค่าน้ำมัน', vendor: 'ปั๊ม ปตท' }).dup === true && claimRow(cEd)[7] === 150);
+ok('คนไม่มีสิทธิ์แก้ไม่ได้', call('big', { action: 'claimEdit', id: cEd, total: 5, items: 'x' }).code === 'role');
+// ลบใบของตัวเองก่อนอนุมัติ
+r = add('deen', { vendor: 'ร้านลบ', items: 'ส่งผิด', total: 77 }); const cDel = r.id;
+ok('ลบใบของคนอื่นไม่ได้ (แม้เป็นผู้ดูแล)', /ของตัวเอง/.test(call('thip', { action: 'claimCancel', id: cDel }).error) && claimRow(cDel)[9] === 'รออนุมัติ');
+ok('คนไม่มีสิทธิ์ลบไม่ได้', call('big', { action: 'claimCancel', id: cDel }).code === 'role');
+ok('คนเบิกลบใบที่รออนุมัติได้', call('deen', { action: 'claimCancel', id: cDel }).ok && claimRow(cDel)[9] === 'ยกเลิก' && /ผู้เบิกลบเอง/.test(claimRow(cDel)[16]));
+ok('ใบที่ลบไม่ขึ้นในรายการของฉัน', !call('deen', { action: 'claimMine' }).items.some(c => c.id === cDel));
+ok('ใบที่ลบไม่ขึ้นในรออนุมัติ', !call('thip', { action: 'claimPending' }).items.some(c => c.id === cDel));
+ok('ลบซ้ำ / แก้ใบที่ลบแล้ว / อนุมัติใบที่ลบแล้ว = ไม่ได้', !call('deen', { action: 'claimCancel', id: cDel }).ok && !call('deen', { action: 'claimEdit', id: cDel, total: 5, items: 'x' }).ok && !call('thip', { action: 'claimApprove', items: [{ id: cDel, business: 'YANG Haus' }] }).ok);
+r = add('deen', { vendor: 'ร้านลบ', items: 'ส่งผิด', total: 77 });
+ok('ลบแล้วส่งใบเดิมใหม่ได้ เลขที่ไม่ซ้ำ', r.ok && r.id !== cDel && book['ตั้งเบิก'].d.filter(x => x[0] === r.id).length === 1, r);
+call('deen', { action: 'claimCancel', id: r.id });
+call('thip', { action: 'claimReject', id: cEd, reason: 'ทดสอบ' });
+ok('ใบที่ตีกลับแล้ว แก้ไม่ได้', /แก้ไม่ได้/.test(call('deen', { action: 'claimEdit', id: cEd, total: 150, items: 'เทปกาว' }).error));
 
 // ---- 2. รายการรออนุมัติ + ธงใบของตัวเอง
 r = call('thip', { action: 'claimPending' });
@@ -133,13 +160,15 @@ ok('ยังไม่มีอะไรลงบัญชี', expRows() === e0
 
 r = call('thip', { action: 'claimApprove', items: [{ id: cDeen, business: 'ปริ้นเตอร์', category: 'อื่นๆ' }] });
 ok('Thipwon อนุมัติใบดีน', r.ok && r.count === 1 && r.sum === 1000, r);
-let row = claimRow(cDeen);
+row = claimRow(cDeen);
 ok('ใบดีน → ค้างจ่ายคืน ยังไม่จ่าย', row[9] === 'ค้างจ่ายคืน' && row[12] === '' && row[14] === '' && row[24] === 0 && row[23] === 1 && row[25] === 'ค่าใช้จ่าย');
 ok('ผู้อนุมัติ + แถวอ้างอิง', row[15] === 'Thipwon' && row[17] === 'ค่าใช้จ่าย แถว ' + (e0 + 2), row[17]);
 let ex = book['ค่าใช้จ่าย'].d[e0 + 1];
 ok('ลงค่าใช้จ่ายเต็มยอด 1 แถว', expRows() === e0 + 1 && ex[4] === 1000 && ex[1] === 'ปริ้นเตอร์' && ex[8] === 'ปั๊ม ปตท');
 ok('หมายเหตุบอกใบเบิก+ผู้เบิก+ผู้อนุมัติ', /ตั้งเบิก CL\d+-001 ผู้เบิก ดีน \| อนุมัติโดย Thipwon/.test(ex[10]), ex[10]);
 ok('วันที่ลงบัญชี = วันที่ในใบเสร็จ', sandbox.Utilities.formatDate(ex[0], '', 'yyyy-MM-dd') === '2026-12-12');
+ok('ใบที่อนุมัติแล้ว ลบไม่ได้', /ลบไม่ได้/.test(call('deen', { action: 'claimCancel', id: cDeen }).error) && claimRow(cDeen)[9] === 'ค้างจ่ายคืน');
+ok('ใบที่อนุมัติแล้ว แก้ไม่ได้', /แก้ไม่ได้/.test(call('deen', { action: 'claimEdit', id: cDeen, total: 5, items: 'x' }).error) && claimRow(cDeen)[7] === 1000);
 ok('อนุมัติซ้ำ = ไม่ผ่าน', !call('thip', { action: 'claimApprove', items: [{ id: cDeen, business: 'YANG Haus' }] }).ok && expRows() === e0 + 1);
 
 r = call('oi', { action: 'claimApprove', items: [{ id: cAir, business: 'YANG Haus', category: 'สินทรัพย์ (คิดค่าเสื่อม ไม่หักกำไรทันที)', hasVat: true, installments: 10 }] });

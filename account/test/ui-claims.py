@@ -22,7 +22,9 @@ window.fetch = async (url, opt) => {
              {key:'U_DEEN',by:'ดีน',due:1000,items:[C({id:'CL261211-001',by:'ดีน',items:'ค่าน้ำมัน',vendor:'ปตท',total:1000,status:'ค้างจ่ายคืน',due:1000,ref:'ค่าใช้จ่าย แถว 230'})]}],
      recent: state.repaid?[{batch:'PAY1',date:'2026-12-29',by:'Thipwon',amount:3000,method:'โอน',claims:'CL261210-001:3000.00',recorder:'Thipwon'}]:[]};
   else if (q.action==='claimRepay') { state.repaid=true; r = {ok:true,count:1,closed:0,sum:3000,method:'โอน',slip:false,by:'Thipwon'}; }
-  else if (q.action==='claimMine') r = {ok:true,due:1000,items:[C({id:'CL261212-009',by:'ดีน',items:'เทปกาว',total:120}),C({id:'CL261211-001',by:'ดีน',items:'ค่าน้ำมัน',vendor:'ปตท',total:1000,status:'ค้างจ่ายคืน',due:1000}),C({id:'CL261205-001',by:'ดีน',items:'ค่าทางด่วน',total:60,status:'จ่ายคืนครบ',method:'เงินสด',paid:'2026-12-06'}),C({id:'CL261204-001',by:'ดีน',items:'ข้าว',total:80,status:'ตีกลับ',reason:'ไม่ใช่ค่าใช้จ่ายบริษัท'})]};
+  else if (q.action==='claimEdit') { state.edited=q; r = {ok:true,id:q.id,total:q.total,newPhoto:!!q.image}; }
+  else if (q.action==='claimCancel') { state.deleted=true; r = {ok:true,id:q.id}; }
+  else if (q.action==='claimMine') r = {ok:true,due:1000,items:[...(state.deleted?[]:[C({id:'CL261212-009',by:'ดีน',items:state.edited?state.edited.items:'เทปกาว',vendor:'ร้าน ก',note:'ผ่อน 3 งวด',total:state.edited?state.edited.total:120})]),C({id:'CL261211-001',by:'ดีน',items:'ค่าน้ำมัน',vendor:'ปตท',total:1000,status:'ค้างจ่ายคืน',due:1000}),C({id:'CL261205-001',by:'ดีน',items:'ค่าทางด่วน',total:60,status:'จ่ายคืนครบ',method:'เงินสด',paid:'2026-12-06'}),C({id:'CL261204-001',by:'ดีน',items:'ข้าว',total:80,status:'ตีกลับ',reason:'ไม่ใช่ค่าใช้จ่ายบริษัท'})]};
   else r = {ok:false,error:'?'};
   return { json: async()=>r };
 };
@@ -100,7 +102,21 @@ async def main():
             ok('สถานะครบ 4 แบบ', all(x in t for x in ['รออนุมัติ', 'ค้างจ่ายคืน', 'จ่ายคืนครบ', 'ตีกลับ']))
             ok('บอกยอดที่บริษัทค้างคืน', 'บริษัทค้างจ่ายคืน 1,000.00' in await pg.inner_text('#mineDue'))
             ok('พนักงานไม่ได้เรียก action ผู้ดูแล', not [c for c in await calls() if c['action'] in ('claimPending', 'claimDue')])
+            ok('ปุ่ม แก้ไข/ลบ มีเฉพาะใบที่รออนุมัติ', await pg.locator('#mineList button:has-text("แก้ไข")').count() == 1 and await pg.locator('#mineList button:text-is("ลบ")').count() == 1)
             await pg.screenshot(path='/tmp/ui_mine.png', full_page=True)
+            await pg.click('#mineList button:has-text("แก้ไข")')
+            ok('กดแก้ไข = ค่าเดิมขึ้นฟอร์ม', await pg.is_visible('#form') and await pg.input_value('#fTotal') == '120.00' and await pg.input_value('#fItems') == 'เทปกาว' and await pg.input_value('#fNote') == 'ผ่อน 3 งวด' and 'บันทึกการแก้ไข' in await pg.inner_text('#btnSend'))
+            await pg.fill('#fTotal', '150'); await pg.fill('#fItems', 'เทปกาว 2 ม้วน')
+            await pg.screenshot(path='/tmp/ui_edit.png', full_page=True)
+            await pg.click('#btnSend'); await pg.wait_for_selector('.msg.ok')
+            ed = [c for c in await calls() if c['action'] == 'claimEdit'][0]
+            ok('ส่งแก้ไขถูกค่า ไม่ส่งรูปใหม่', ed['id'] == 'CL261212-009' and ed['total'] == 150 and ed['items'] == 'เทปกาว 2 ม้วน' and ed['image'] == '' and ed['note'] == 'ผ่อน 3 งวด', ed)
+            ok('ไม่มีการส่งใบใหม่ซ้ำ', not [c for c in await calls() if c['action'] == 'claimAdd'])
+            ok('หลังแก้: รายการแสดงค่าใหม่ + ฟอร์มปิด', '150.00' in await pg.inner_text('#mineList') and not await pg.is_visible('#form') and 'แก้ไขแล้ว' in await pg.inner_text('#msg'))
+            await pg.click('#mineList button:text-is("ลบ")')
+            ok('กดลบครั้งแรก = ยังไม่ลบ ขึ้นปุ่มยืนยัน', not [c for c in await calls() if c['action'] == 'claimCancel'] and await pg.is_visible('#mineList button:has-text("ยืนยันลบ")'))
+            await pg.click('#mineList button:has-text("ยืนยันลบ")'); await pg.wait_for_selector('.msg.ok')
+            ok('ยืนยันลบ = ใบหายจากรายการ', [c for c in await calls() if c['action'] == 'claimCancel'][0]['id'] == 'CL261212-009' and 'CL261212-009' not in await pg.inner_text('#mineList'))
         ok('ไม่มี error ในหน้า', not errs, errs)
         # หน้าจดบัญชี: คำเตือนเงินบริษัท
         if ADMIN == '1':
