@@ -165,7 +165,7 @@
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
-const PAGE_VERSION = '2026-12-12b';
+const PAGE_VERSION = '2026-12-12c';
 const LIFF_ID = '2012109669-N03WhvLZ';   // LIFF app "YH ตั้งเบิก" ใน channel "YH ขนส่ง Login" (Endpoint = หน้านี้)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxm5fuyVniisAk14alXdzSMDsvrf_iQ_lI6Ti6hDDPOs--PSsZMVabqC_OwOP7Paa0SWA/exec';   // หลังบ้านเดียวกับจดบัญชี
 const BIZ_LABEL = { 'YANG Haus': 'ยาง', 'ปริ้นเตอร์': 'ปริ้นเตอร์', 'ส่วนกลาง': 'ส่วนกลาง' };
@@ -178,7 +178,7 @@ const dth = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m 
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function fixDate(v) { const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v || ''); if (!m) return today(); let y = +m[1]; if (y >= 2400) y -= 543; const ny = new Date().getFullYear(); if (y < 2020 || y > ny + 1) return today(); return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0'); }
 
-let idToken = '', sess = '', sub = '', me = null, tab = '', busy = false;
+let idToken = '', sess = '', sub = '', me = null, tab = '', busy = false, dec0 = {};
 let imgB64 = '', ai = {}, slipB64 = '', method = '', pend = null, pick_ = {};   // pick_[id] = {on, target, business, category, hasVat, inst}
 let dueData = null, pay_ = {};                                                   // pay_[id] = {on, amt}
 
@@ -233,7 +233,14 @@ async function init() {
     await liff.init({ liffId: LIFF_ID, withLoginOnExternalBrowser: true });
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     idToken = liff.getIDToken() || '';
-    sub = (liff.getDecodedIDToken() || {}).sub || '';
+    const dec = liff.getDecodedIDToken() || {}; dec0 = dec;
+    sub = dec.sub || '';
+    // บอกสาเหตุให้ชัดก่อนไปถามหลังบ้าน (เดิมขึ้นรวมว่า "ตรวจ token ไม่ผ่าน")
+    if (!idToken) return fail('LINE ไม่ได้ส่ง ID token มาให้หน้านี้ [E1] — LIFF app "YH ตั้งเบิก" ยังไม่ได้ติ๊ก scope openid ใน LINE Developers Console (แจ้ง Thipwon)');
+    if (dec.exp && dec.exp * 1000 < Date.now()) {
+      try { if (!liff.isInClient()) { liff.logout(); liff.login({ redirectUri: location.href }); return; } } catch (e) {}
+      return fail('ID token ของ LINE หมดอายุ [E2] — ปิดหน้านี้ ปิดแอป LINE แล้วเปิดใหม่ จากนั้นเข้าหน้านี้อีกครั้ง');
+    }
   } catch (e) { return fail('เชื่อมต่อ LINE ไม่ได้: ' + e); }
   $('loadNote').textContent = 'ตรวจสิทธิ์';
   // จำบทบาทไว้ในเครื่อง → เปิดครั้งถัดไปเห็นหน้าทันที (หลังบ้านยังตรวจสิทธิ์ทุกคำขอ)
@@ -242,7 +249,7 @@ async function init() {
   const want = new URLSearchParams(location.search).get('mode');
   if (cached && cached.userId === sub) start(cached, want);
   const w = await post({ action: 'whoami' });
-  if (!w.ok || !w.userId) { if (!me) fail((w.note || w.error || 'ตรวจสิทธิ์ไม่ได้') + ' — ปิดแล้วเปิดใหม่จากไลน์'); return; }
+  if (!w.ok || !w.userId) { if (!me) fail((w.note || w.error || 'ตรวจสิทธิ์ไม่ได้') + ' [E3 · aud ' + (dec0.aud || '-') + '] — ปิดแล้วเปิดใหม่จากไลน์'); return; }
   sess = w.sess || '';
   if (!w.admin && !w.staff) return denied(w);
   const fresh = { userId: w.userId, name: w.name, admin: !!w.admin };
