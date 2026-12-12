@@ -82,6 +82,10 @@
 <!-- STEP 1: ประเภท + รูป -->
 <section id="s1">
   <div class="card">
+    <div id="coOnly" class="hide" role="note" style="font-size:14px;line-height:1.5;padding:10px 12px;border-radius:10px;background:#fdecea;color:#8e1b1b;margin-bottom:10px">
+      <b>ค่าใช้จ่าย / ซื้อของมาขาย: จดเฉพาะรายการที่จ่ายด้วยเงินบริษัทเท่านั้น</b><br>
+      ออกเงินตัวเองไปก่อน → ไม่จดที่นี่ ให้ไปที่ <a href="#" onclick="location.href=CLAIM_LIFF+'?mode=mine';return false" style="color:#8e1b1b;font-weight:700">เบิกเงิน</a> (จดซ้ำ = ยอดเบิ้ล)
+    </div>
     <h2>1. รายการนี้คืออะไร</h2>
     <div class="seg">
       <button id="tExp" class="on" onclick="setType('exp')">💸 ค่าใช้จ่าย</button>
@@ -353,7 +357,7 @@
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
-const PAGE_VERSION = '2026-11-24a';
+const PAGE_VERSION = '2026-12-12a';
 const CLAIM_LIFF = 'https://liff.line.me/2012109669-N03WhvLZ';   // หน้าตั้งเบิก / อนุมัติเบิก (account/claim.html)
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }   // PWA: เพิ่มไปหน้าจอหลักได้
 const LIFF_ID = '2012109669-kGPX1UtI';
@@ -390,7 +394,7 @@ function applyRole(r, userId) {
   showAdmin(admin);
   ['tExp', 'tBuy', 'tStock', 'btnManual', 'manualHint'].forEach(id => $(id).classList.toggle('hide', !admin));
   $('tClaim').classList.toggle('hide', !(admin || staff));
-  $('tClaim').textContent = admin ? '🧾 อนุมัติเบิก / ตั้งเบิก' : '🧾 ตั้งเบิก (สำรองจ่ายไปก่อน)';
+  $('tClaim').textContent = admin ? '🧾 เบิกเงิน / อนุมัติ / จ่ายคืน' : '🧾 เบิกเงิน (ออกเงินตัวเองไปก่อน)';
   $('denyBox').classList.toggle('hide', admin || staff);
   $('s1').classList.toggle('hide', !(admin || staff) || !$('s2').classList.contains('hide') || !$('s3').classList.contains('hide') || !$('s4').classList.contains('hide') || !$('s5').classList.contains('hide'));
   if (!(admin || staff)) {
@@ -466,6 +470,7 @@ function today() { const d = new Date(); return d.getFullYear() + '-' + String(d
 
 function setType(t) {
   type = t;
+  $('coOnly').classList.toggle('hide', !(t === 'exp' || t === 'buy'));   // เตือน: ปุ่มนี้ = เงินบริษัทเท่านั้น (ตั้งแต่ 2026-12-12)
   $('tExp').classList.toggle('on', t === 'exp'); $('tBuy').classList.toggle('on', t === 'buy'); $('tCod').classList.toggle('on', t === 'cod'); $('tSale').classList.toggle('on', t === 'sale');
   $('tHint').textContent = t === 'buy' ? 'ยาง/ล้อที่ซื้อมาขายต่อเท่านั้น (ของใช้เองไปที่ค่าใช้จ่าย)'
     : t === 'cod' ? 'ใบเสร็จ/ใบปะหน้า Flash NNP J&T ที่ส่งแบบเก็บเงินปลายทาง → ลงทะเบียน COD + ขาย + ค่าส่ง ในครั้งเดียว'

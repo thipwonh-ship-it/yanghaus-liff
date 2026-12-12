@@ -11,7 +11,8 @@
  *   LINE_OA_TOKEN    = (ใช้เฉพาะตอนตั้งริชเมนูชุดผู้ดูแล) Channel access token ของ OA "YH In House"
  *
  * สิทธิ์ (ตั้งแต่ 2026-11-24): ทุกคำขอต้องยืนยันตัวตนกับ LINE · แท็บ "ผู้ใช้" คอลัมน์ C = ผู้ดูแล / พนักงาน / รออนุมัติ / ปิด
- *   พนักงาน ใช้ได้แค่: ส่ง COD + ตั้งเบิก · ที่เหลือ (ค่าใช้จ่าย/ซื้อ/ขาย/สต๊อก/dashboard/อนุมัติเบิก) เฉพาะผู้ดูแล
+ *   พนักงาน ใช้ได้แค่: ส่ง COD + ตั้งเบิก · ที่เหลือ (ค่าใช้จ่าย/ซื้อ/ขาย/สต๊อก/dashboard/อนุมัติเบิก/จ่ายคืน) เฉพาะผู้ดูแล
+ * เงิน (ตั้งแต่ 2026-12-12): ปุ่มค่าใช้จ่าย/ซื้อ = เงินบริษัทจ่ายเท่านั้น · ออกเงินตัวเอง (ทุกคน) → ตั้งเบิก → อนุมัติ (ลงบัญชี) → จ่ายคืน (แท็บ จ่ายคืน)
  */
 const SHEET_ID  = '17gY8l9pkJjIXqZWRfStYwga-xasJjef97HaHfI7KIB4';
 const FOLDER_ID = '1Pfy5Bo6vfkxWDyglsAJwDhg9rh5pajV-';   // โฟลเดอร์ ส่งบัญชี
@@ -28,7 +29,9 @@ const TAB_CLAIM = 'ตั้งเบิก';
 const ROLE_ADMIN = 'ผู้ดูแล', ROLE_STAFF = 'พนักงาน', ROLE_PENDING = 'รออนุมัติ', ROLE_OFF = 'ปิด';
 const MAX_PENDING = 30;       // กันคนนอกที่ได้ลิงก์มากดจนแท็บผู้ใช้บวม
 const SESS_SEC = 21600;       // อายุ session 6 ชม. (ID token ของ LINE หมดใน ~1 ชม. → กรอกฟอร์มนานไม่หลุด)
-const CL_WAIT = 'รออนุมัติ', CL_PAID = 'จ่ายแล้ว', CL_REJECT = 'ตีกลับ';
+const CL_WAIT = 'รออนุมัติ', CL_DUE = 'ค้างจ่ายคืน', CL_PAID = 'จ่ายคืนครบ', CL_REJECT = 'ตีกลับ';
+const CL_PAID_OLD = 'จ่ายแล้ว';   // สถานะรุ่นก่อน 2026-12-12 (อนุมัติ = จ่ายแล้ว) อ่านเป็น จ่ายคืนครบ
+const TAB_REPAY = 'จ่ายคืน';
 const SUB_CLAIM = 'ตั้งเบิก (รออนุมัติ)';
 const SUB_SLIP = 'สลิปจ่ายคืนตั้งเบิก';
 const CAT_SHIP = 'Lalamove/ค่าส่งสินค้า';
@@ -67,8 +70,11 @@ function doPost(e) {
       case 'stockSave':  return json_(stockSave_(req));
       case 'claimAdd':     return json_(claimAdd_(req, u));
       case 'claimMine':    return json_(claimMine_(u));
-      case 'claimPending': return json_(claimPending_());
-      case 'claimPay':     return json_(claimPay_(req, u));
+      case 'claimPending': return json_(claimPending_(u));
+      case 'claimApprove': return json_(claimApprove_(req, u));
+      case 'claimDue':     return json_(claimDue_(u));
+      case 'claimRepay':   return json_(claimRepay_(req, u));
+      case 'claimPay':     return json_({ ok: false, error: 'หน้านี้เป็นรุ่นเก่า (อนุมัติ = จ่ายแล้ว ยกเลิกแล้ว) ปิดหน้านี้แล้วเปิดใหม่จากไลน์' });
       case 'claimReject':  return json_(claimReject_(req, u));
       default:       return json_({ ok: false, error: 'unknown action' });
     }
@@ -731,13 +737,21 @@ function findDuplicate_(ss, invNo, d, vendor, total) {
 }
 
 /* ============================================================
-   ตั้งเบิก — พนักงานสำรองจ่าย ถ่ายใบเสร็จ → ผู้ดูแลอนุมัติ = จ่ายคืนทันที (โอน/เงินสด, ติ๊กได้หลายใบต่อการจ่าย 1 ครั้ง)
-   → ลงแท็บ ค่าใช้จ่าย อัตโนมัติ
+   ตั้งเบิก / เบิกเงิน (รุ่น 2026-12-12) — ทุกคนที่ออกเงินตัวเองแทนบริษัท (พนักงาน + ผู้ดูแล) ส่งเบิกที่นี่
+   3 ขั้น แยกกัน:  1) ส่งเบิก → รออนุมัติ   2) ผู้ดูแลอนุมัติ = ลงบัญชีเต็มยอดครั้งเดียว (แท็บ ค่าใช้จ่าย หรือ ซื้อ) → ค้างจ่ายคืน
+                   3) บันทึกจ่ายคืน (ครั้งเดียวหรือทีละงวด กี่ครั้งก็ได้) → ครบแล้ว = จ่ายคืนครบ
+   กติกา: อนุมัติใบเบิกของตัวเองไม่ได้ (ต้องเป็นผู้ดูแลอีกคน) · การจ่ายคืนไม่ลงบัญชีซ้ำ — เก็บเป็นแถวในแท็บ จ่ายคืน อย่างเดียว
    แท็บ ตั้งเบิก: A เลขที่ B วันที่ส่ง C ผู้เบิก D userId E วันที่ในใบเสร็จ F ร้าน G รายละเอียด H ยอด I รูปใบเสร็จ J สถานะ
-     K ธุรกิจ L ประเภท M วิธีจ่าย N สลิป O วันที่จ่าย P ผู้อนุมัติ Q เหตุผลตีกลับ R แถวค่าใช้จ่าย S มีใบกำกับ T เลขใบกำกับ U เลขผู้เสียภาษี V หมายเหตุ W ชุดจ่าย
+     K ธุรกิจ L ประเภท M วิธีจ่าย(ครั้งล่าสุด) N สลิป(ครั้งล่าสุด) O วันที่จ่าย(ครั้งล่าสุด) P ผู้อนุมัติ Q เหตุผลตีกลับ R แถวที่ลงบัญชี S มีใบกำกับ
+     T เลขใบกำกับ U เลขผู้เสียภาษี V หมายเหตุ W ชุดจ่าย(ครั้งล่าสุด) X จำนวนงวด Y จ่ายคืนแล้ว(บาท) Z ลงที่
+   แท็บ จ่ายคืน: A ชุดจ่าย B วันที่จ่าย C ผู้รับ D userId E ยอด F วิธีจ่าย G สลิป H ใบเบิก (เลขที่:ยอด) I ผู้บันทึก J เวลาบันทึก
    ============================================================ */
 const CLAIM_HEAD = ['เลขที่', 'วันที่ส่ง', 'ผู้เบิก', 'userId', 'วันที่ในใบเสร็จ', 'ร้าน', 'รายละเอียด', 'ยอด', 'รูปใบเสร็จ', 'สถานะ',
-  'ธุรกิจ', 'ประเภท', 'วิธีจ่าย', 'สลิป', 'วันที่จ่าย', 'ผู้อนุมัติ', 'เหตุผลตีกลับ', 'แถวค่าใช้จ่าย', 'มีใบกำกับ', 'เลขใบกำกับ', 'เลขผู้เสียภาษี', 'หมายเหตุ', 'ชุดจ่าย'];
+  'ธุรกิจ', 'ประเภท', 'วิธีจ่าย', 'สลิป', 'วันที่จ่าย', 'ผู้อนุมัติ', 'เหตุผลตีกลับ', 'แถวค่าใช้จ่าย', 'มีใบกำกับ', 'เลขใบกำกับ', 'เลขผู้เสียภาษี', 'หมายเหตุ', 'ชุดจ่าย',
+  'จำนวนงวด', 'จ่ายคืนแล้ว', 'ลงที่'];
+const REPAY_HEAD = ['ชุดจ่าย', 'วันที่จ่าย', 'ผู้รับ', 'userId', 'ยอด', 'วิธีจ่าย', 'สลิป', 'ใบเบิก (เลขที่:ยอด)', 'ผู้บันทึก', 'เวลาบันทึก'];
+const MAX_INSTALLMENTS = 60;
+const r2_ = n => Math.round((Number(n) || 0) * 100) / 100;
 function claimSheet_(ss) {
   let sh = ss.getSheetByName(TAB_CLAIM);
   if (!sh) {
@@ -746,6 +760,22 @@ function claimSheet_(ss) {
     sh.setFrozenRows(1);
     ['A:A', 'D:D', 'T:T', 'U:U', 'W:W'].forEach(function (a) { sh.getRange(a).setNumberFormat('@'); });
     ['B:B', 'E:E', 'O:O'].forEach(function (a) { sh.getRange(a).setNumberFormat('yyyy-mm-dd'); });
+    return sh;
+  }
+  // แท็บรุ่นเก่า (23 คอลัมน์หรือหัวไม่ครบ) → เติมหัวคอลัมน์ที่ยังว่าง ไม่แตะข้อมูลเดิม
+  if (sh.getMaxColumns() < CLAIM_HEAD.length) sh.insertColumnsAfter(sh.getMaxColumns(), CLAIM_HEAD.length - sh.getMaxColumns());
+  const head = sh.getRange(1, 1, 1, CLAIM_HEAD.length).getValues()[0];
+  CLAIM_HEAD.forEach(function (h, i) { if (String(head[i] || '') === '') sh.getRange(1, i + 1).setValue(h).setFontWeight('bold'); });
+  return sh;
+}
+function repaySheet_(ss) {
+  let sh = ss.getSheetByName(TAB_REPAY);
+  if (!sh) {
+    sh = ss.insertSheet(TAB_REPAY);
+    sh.getRange(1, 1, 1, REPAY_HEAD.length).setValues([REPAY_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    ['A:A', 'D:D', 'H:H'].forEach(function (a) { sh.getRange(a).setNumberFormat('@'); });
+    sh.getRange('B:B').setNumberFormat('yyyy-mm-dd');
   }
   return sh;
 }
@@ -754,23 +784,34 @@ function claimRows_(sh) {
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, CLAIM_HEAD.length).getValues().map(function (r, i) {
     const dstr = function (v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd') : String(v || ''); };
+    let status = String(r[9] || '').trim();
+    if (status === CL_PAID_OLD) status = CL_PAID;                 // แถวรุ่นเก่า "จ่ายแล้ว" = จ่ายคืนครบ
+    const total = Number(r[7]) || 0;
+    const paidAmt = status === CL_PAID ? total : status === CL_DUE ? Math.min(total, r2_(r[24])) : 0;
+    const inst = Math.min(MAX_INSTALLMENTS, Math.max(1, parseInt(r[23], 10) || 1));
     return { row: i + 2, id: String(r[0] || '').trim(), sent: dstr(r[1]), by: String(r[2] || ''), userId: String(r[3] || '').trim(), date: dstr(r[4]),
-      vendor: String(r[5] || ''), items: String(r[6] || ''), total: Number(r[7]) || 0, photo: String(r[8] || ''), status: String(r[9] || '').trim(),
+      vendor: String(r[5] || ''), items: String(r[6] || ''), total: total, photo: String(r[8] || ''), status: status,
       business: String(r[10] || ''), category: String(r[11] || ''), method: String(r[12] || ''), slip: String(r[13] || ''), paid: dstr(r[14]),
-      approver: String(r[15] || ''), reason: String(r[16] || ''), hasVat: r[18] === true || String(r[18]).toLowerCase() === 'true',
-      invNo: String(r[19] || '').trim(), taxId: String(r[20] || '').trim(), note: String(r[21] || '') };
+      approver: String(r[15] || ''), reason: String(r[16] || ''), ref: String(r[17] || ''), hasVat: r[18] === true || String(r[18]).toLowerCase() === 'true',
+      invNo: String(r[19] || '').trim(), taxId: String(r[20] || '').trim(), note: String(r[21] || ''),
+      inst: inst, paidAmt: paidAmt, due: status === CL_DUE ? r2_(total - paidAmt) : 0, target: String(r[25] || '') };
   }).filter(function (c) { return c.id; });
 }
-function claimPublic_(c) {
+/* per = ยอดต่องวด · instPaid = จ่ายครบไปแล้วกี่งวด (ปัดลง) · mine = ใบของคนที่กำลังดู (อนุมัติเองไม่ได้) */
+function claimPublic_(c, u) {
+  const per = r2_(c.total / c.inst);
   return { id: c.id, sent: c.sent, by: c.by, date: c.date, vendor: c.vendor, items: c.items, total: c.total, photo: c.photo, status: c.status,
-    category: c.category, method: c.method, paid: c.paid, reason: c.reason, hasVat: c.hasVat, invNo: c.invNo, note: c.note };
+    category: c.category, method: c.method, paid: c.paid, reason: c.reason, hasVat: c.hasVat, invNo: c.invNo, note: c.note,
+    approver: c.approver, ref: c.ref, inst: c.inst, per: per, paidAmt: c.paidAmt, due: c.due,
+    instPaid: c.status === CL_PAID ? c.inst : per > 0 ? Math.min(c.inst, Math.floor((c.paidAmt + 0.005) / per)) : 0,
+    mine: !!(u && c.userId && c.userId === u.userId) };
 }
 const safeName_ = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40);
 
-/* พนักงานส่งตั้งเบิก: ต้องมีรูปใบเสร็จ + ยอด */
+/* ส่งเบิก (ทุกคน): ต้องมีรูปใบเสร็จ/สลิป + ยอด */
 function claimAdd_(r, u) {
   if (!r.image) return { ok: false, error: 'ต้องถ่ายรูปใบเสร็จก่อนส่งตั้งเบิก' };
-  const total = Math.round((Number(r.total) || 0) * 100) / 100;
+  const total = r2_(r.total);
   if (!(total > 0)) return { ok: false, error: 'ต้องใส่ยอดเงินที่เบิก' };
   const items = String(r.items || '').trim().slice(0, 200);
   if (!items) return { ok: false, error: 'ต้องใส่ว่าเบิกค่าอะไร' };
@@ -796,24 +837,28 @@ function claimAdd_(r, u) {
       ymd + '_' + id + '_' + (safeName_(vendor) || 'receipt') + '_' + total.toFixed(2) + '.jpg'));
     const row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, CLAIM_HEAD.length).setValues([[id, now, u.name, u.userId, d, vendor, items, total, file.getUrl(), CL_WAIT,
-      '', String(r.category || ''), '', '', '', '', '', '', r.hasVat === true, invNo, String(r.taxId || '').replace(/\D/g, '').slice(0, 13), String(r.note || '').slice(0, 200), '']]);
+      '', String(r.category || ''), '', '', '', '', '', '', r.hasVat === true, invNo, String(r.taxId || '').replace(/\D/g, '').slice(0, 13), String(r.note || '').slice(0, 200), '',
+      '', '', '']]);
     return { ok: true, id: id, total: total };
   } finally { lock.releaseLock(); }
 }
 
-/* รายการของตัวเอง (ล่าสุด 30) */
+/* รายการของตัวเอง (ล่าสุด 30) + ยอดที่บริษัทยังค้างคืนตัวเอง */
 function claimMine_(u) {
   const rows = claimRows_(claimSheet_(SpreadsheetApp.openById(SHEET_ID))).filter(function (c) { return c.userId === u.userId; });
-  return { ok: true, items: rows.slice(-30).reverse().map(claimPublic_), me: { userId: u.userId, name: u.name, role: u.role, admin: u.admin } };
+  return { ok: true, items: rows.slice(-30).reverse().map(function (c) { return claimPublic_(c, u); }),
+    due: r2_(rows.reduce(function (t, c) { return t + c.due; }, 0)),
+    me: { userId: u.userId, name: u.name, role: u.role, admin: u.admin } };
 }
 
-/* ผู้ดูแล: รายการรออนุมัติทั้งหมด + ตัวเลือกธุรกิจ/ประเภท + ที่จ่ายล่าสุด 10 รายการ */
-function claimPending_() {
+/* ผู้ดูแล: รายการรออนุมัติทั้งหมด + ตัวเลือกธุรกิจ/ประเภท + ยอดค้างจ่ายคืนรวม (ไว้ขึ้นที่แท็บ) */
+function claimPending_(u) {
   const rows = claimRows_(claimSheet_(SpreadsheetApp.openById(SHEET_ID)));
   const cfg = getConfig_();
   const wait = rows.filter(function (c) { return c.status === CL_WAIT; });
-  return { ok: true, items: wait.map(claimPublic_), total: wait.reduce(function (t, c) { return t + c.total; }, 0),
-    recent: rows.filter(function (c) { return c.status === CL_PAID; }).slice(-10).reverse().map(claimPublic_),
+  const dueRows = rows.filter(function (c) { return c.status === CL_DUE; });
+  return { ok: true, items: wait.map(function (c) { return claimPublic_(c, u); }), total: r2_(wait.reduce(function (t, c) { return t + c.total; }, 0)),
+    dueTotal: r2_(dueRows.reduce(function (t, c) { return t + c.due; }, 0)), dueCount: dueRows.length,
     business: cfg.business, categories: cfg.categories };
 }
 
@@ -828,16 +873,28 @@ function writeExpenseRow_(ss, o) {
   sh.getRange(row, 1).setNumberFormat('yyyy-mm-dd');
   return row;
 }
+/* แถวซื้อ (รูปแบบเดียวกับ saveRecord_ type buy): A วันที่ B ธุรกิจ C ซัพพลายเออร์ D สินค้า E จำนวน F ยอดรวม G มีใบกำกับ | H,I สูตร |
+   J เลขใบกำกับ K (ไม่ใช้) L อ้างอิง M หมายเหตุ N รูป O เลขผู้เสียภาษี P ซื้อจาก Q ใบกำกับตัวจริงรับแล้ว
+   มีใบกำกับ → Q = FALSE + หมายเหตุ "รอใบกำกับตัวจริง" (รูปจากมือถือถือเป็นสำเนา ตามกติกาแท็บซื้อ) */
+function writeBuyRow_(ss, o) {
+  const sh = ss.getSheetByName(TAB_BUY), row = nextRow_(sh);
+  const hasVat = o.hasVat === true, got = !hasVat;
+  sh.getRange(row, 1, 1, 7).setValues([[o.d, 'YANG Haus', o.vendor || '', o.items || '', '', o.total, hasVat]]);
+  if (o.invNo) sh.getRange(row, 10).setNumberFormat('@');
+  if (o.taxId) sh.getRange(row, 15).setNumberFormat('@');
+  sh.getRange(row, 10, 1, 8).setValues([[o.invNo || '', '', '', [o.note, hasVat ? 'รอใบกำกับตัวจริง' : ''].filter(Boolean).join(' | '), o.photoUrl || '', o.taxId || '', o.source || '', got]]);
+  setCheckbox_(sh.getRange(row, 7), hasVat);
+  setCheckbox_(sh.getRange(row, 17), got);
+  sh.getRange(row, 1).setNumberFormat('yyyy-mm-dd');
+  return row;
+}
 
-/* ผู้ดูแลอนุมัติ = จ่ายแล้ว: items [{id, business, category, hasVat}] + method โอน/เงินสด + สลิป (ไม่บังคับ) 1 ใบต่อทั้งชุด
-   ตรวจครบทุกใบก่อน ถ้ามีใบไหนไม่ผ่าน → ไม่บันทึกเลยทั้งชุด */
-function claimPay_(req, u) {
+/* ผู้ดูแลอนุมัติ = ลงบัญชีเต็มยอด (ยังไม่จ่ายคืน): items [{id, target 'exp'|'buy', business, category, hasVat, installments}]
+   อนุมัติใบของตัวเองไม่ได้ · ตรวจครบทุกใบก่อน ถ้ามีใบไหนไม่ผ่าน → ไม่บันทึกเลยทั้งชุด */
+function claimApprove_(req, u) {
   const list = req.items || [];
   if (!list.length) return { ok: false, error: 'ยังไม่ได้ติ๊กรายการ' };
-  const method = req.method === 'เงินสด' ? 'เงินสด' : req.method === 'โอน' ? 'โอน' : '';
-  if (!method) return { ok: false, error: 'ต้องเลือกวิธีจ่าย (โอน / เงินสด)' };
   const ss = SpreadsheetApp.openById(SHEET_ID), cfg = getConfig_();
-  const payD = parseDate_(req.payDate), payYmd = Utilities.formatDate(payD, 'Asia/Bangkok', 'yyyy-MM-dd');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'มีคนกำลังอนุมัติอยู่ รอสักครู่แล้วลองใหม่' };
   try {
@@ -849,24 +906,21 @@ function claimPay_(req, u) {
       if (!c) return errs.push(id + ': ไม่พบรายการ');
       if (seen[id]) return; seen[id] = true;
       if (c.status !== CL_WAIT) return errs.push(id + ': สถานะเป็น ' + c.status + ' แล้ว (มีคนทำไปก่อน)');
-      if (cfg.business.indexOf(it.business) < 0) return errs.push(id + ': ยังไม่ได้เลือกธุรกิจ');
+      if (c.userId && c.userId === u.userId) return errs.push(id + ': อนุมัติใบเบิกของตัวเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ');
+      const target = it.target === 'buy' ? 'buy' : 'exp';
+      const business = target === 'buy' ? 'YANG Haus' : String(it.business || '');
+      if (cfg.business.indexOf(business) < 0) return errs.push(id + ': ยังไม่ได้เลือกธุรกิจ');
+      const inst = it.installments === undefined || it.installments === '' || it.installments === null ? 1 : Number(it.installments);
+      if (!(inst >= 1 && inst <= MAX_INSTALLMENTS && Math.floor(inst) === inst)) return errs.push(id + ': จำนวนงวดต้องเป็นเลข 1–' + MAX_INSTALLMENTS);
       const d = parseDate_(c.date);
       const dup = findDuplicate_(ss, c.invNo, d, c.vendor, c.total);
       if (dup) return errs.push(id + ': ซ้ำกับที่ลงไว้แล้วใน ' + dup + ' — ตีกลับหรือเช็คก่อน');
-      todo.push({ c: c, d: d, business: it.business, category: cfg.categories.indexOf(it.category) >= 0 ? it.category : (c.category || 'อื่นๆ'), hasVat: it.hasVat === true });
+      todo.push({ c: c, d: d, target: target, business: business, inst: inst, hasVat: it.hasVat === true,
+        category: target === 'buy' ? '' : (cfg.categories.indexOf(it.category) >= 0 ? it.category : (c.category || 'อื่นๆ')) });
     });
     if (errs.length) return { ok: false, error: 'ยังไม่ได้บันทึก — ' + errs.join(' · '), errors: errs };
 
-    const sum = todo.reduce(function (t, x) { return t + x.c.total; }, 0);
-    const batch = 'PAY' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyMMdd-HHmmss');
-    let slip = '';
-    if (req.slip) {
-      const f = getOrCreate_(getOrCreate_(DriveApp.getFolderById(FOLDER_ID), Utilities.formatDate(payD, 'Asia/Bangkok', 'yyyy-MM')), SUB_SLIP);
-      slip = f.createFile(Utilities.newBlob(Utilities.base64Decode(req.slip), req.slipMime || 'image/jpeg',
-        payYmd + '_' + batch + '_' + safeName_(todo[0].c.by) + '_' + sum.toFixed(2) + '.jpg')).getUrl();
-    }
-    const slipCell = slip || (method === 'โอน' ? 'ไม่มีสลิป' : '');
-    const dm = Utilities.formatDate(payD, 'Asia/Bangkok', 'd/M');
+    const dm = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd/M');
     todo.forEach(function (x) {
       const c = x.c;
       // ย้ายรูปใบเสร็จจากโฟลเดอร์รออนุมัติ → ภาษีซื้อ / ใบเสร็จอื่นๆ ของเดือนในใบเสร็จ (ย้ายไม่ได้ก็ไม่เป็นไร ลิงก์เดิมยังใช้ได้)
@@ -874,19 +928,97 @@ function claimPay_(req, u) {
         const m = /[-\w]{25,}/.exec(c.photo);
         if (m) DriveApp.getFileById(m[0]).moveTo(getOrCreate_(getOrCreate_(DriveApp.getFolderById(FOLDER_ID), Utilities.formatDate(x.d, 'Asia/Bangkok', 'yyyy-MM')), x.hasVat ? SUB_VAT : SUB_OTHER));
       } catch (e) {}
-      const note = ['ตั้งเบิก ' + c.id + ' ผู้เบิก ' + c.by, 'จ่ายคืน ' + method + ' ' + dm + ' โดย ' + u.name + (slip ? ' สลิป ' + slip : ''), c.note].filter(Boolean).join(' | ');
-      const expRow = writeExpenseRow_(ss, { d: x.d, business: x.business, category: x.category, items: c.items, total: c.total, hasVat: x.hasVat,
-        vendor: c.vendor, note: note, invNo: c.invNo, taxId: c.taxId, photoUrl: c.photo, source: 'หน้าร้าน' });
-      sh.getRange(c.row, 10, 1, 9).setValues([[CL_PAID, x.business, x.category, method, slipCell, payD, u.name, '', TAB_EXP + ' แถว ' + expRow]]);
+      const note = ['ตั้งเบิก ' + c.id + ' ผู้เบิก ' + c.by, 'อนุมัติโดย ' + u.name + ' ' + dm, x.inst > 1 ? 'บริษัทผ่อนคืน ' + x.inst + ' งวด' : '', c.note].filter(Boolean).join(' | ');
+      const o = { d: x.d, business: x.business, category: x.category, items: c.items, total: c.total, hasVat: x.hasVat,
+        vendor: c.vendor, note: note, invNo: c.invNo, taxId: c.taxId, photoUrl: c.photo, source: 'หน้าร้าน' };
+      const tab = x.target === 'buy' ? TAB_BUY : TAB_EXP;
+      const row = x.target === 'buy' ? writeBuyRow_(ss, o) : writeExpenseRow_(ss, o);
+      sh.getRange(c.row, 10, 1, 9).setValues([[CL_DUE, x.business, x.category, '', '', '', u.name, '', tab + ' แถว ' + row]]);
       sh.getRange(c.row, 19).setValue(x.hasVat);
-      sh.getRange(c.row, 23).setValue(batch);
+      sh.getRange(c.row, 24, 1, 3).setValues([[x.inst, 0, tab]]);
     });
     SpreadsheetApp.flush();
-    return { ok: true, count: todo.length, sum: sum, method: method, slip: !!slip, batch: batch };
+    return { ok: true, count: todo.length, sum: r2_(todo.reduce(function (t, x) { return t + x.c.total; }, 0)) };
   } finally { lock.releaseLock(); }
 }
 
-/* ผู้ดูแลตีกลับ: ต้องมีเหตุผล · พนักงานส่งใหม่ได้ */
+/* ผู้ดูแล: ยอดที่บริษัทค้างจ่ายคืน แยกรายคน + การจ่ายคืนล่าสุด 10 ครั้ง */
+function claimDue_(u) {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const rows = claimRows_(claimSheet_(ss)).filter(function (c) { return c.status === CL_DUE; });
+  const map = {}, people = [];
+  rows.forEach(function (c) {
+    const k = c.userId || ('name:' + c.by);
+    if (!map[k]) { map[k] = { key: k, by: c.by, due: 0, items: [] }; people.push(map[k]); }
+    map[k].due = r2_(map[k].due + c.due);
+    map[k].items.push(claimPublic_(c, u));
+  });
+  people.sort(function (a, b) { return b.due - a.due; });
+  const rs = ss.getSheetByName(TAB_REPAY), last = rs ? rs.getLastRow() : 0;
+  const recent = last < 2 ? [] : rs.getRange(2, 1, last - 1, REPAY_HEAD.length).getValues().filter(function (r) { return r[0]; }).slice(-10).reverse().map(function (r) {
+    return { batch: String(r[0]), date: r[1] instanceof Date ? Utilities.formatDate(r[1], 'Asia/Bangkok', 'yyyy-MM-dd') : String(r[1] || ''),
+      by: String(r[2] || ''), amount: Number(r[4]) || 0, method: String(r[5] || ''), claims: String(r[7] || ''), recorder: String(r[8] || '') };
+  });
+  return { ok: true, people: people, total: r2_(people.reduce(function (t, p) { return t + p.due; }, 0)), recent: recent };
+}
+
+/* ผู้ดูแลบันทึกจ่ายคืน 1 ครั้ง (ให้คนเดียว): items [{id, amount}] + method โอน/เงินสด + payDate + สลิป (ไม่บังคับ)
+   amount น้อยกว่ายอดคงค้างได้ (จ่ายบางส่วน/ทีละงวด) แต่เกินไม่ได้ · ไม่ลงบัญชีซ้ำ — เพิ่มแถวในแท็บ จ่ายคืน + อัปเดตยอดจ่ายคืนแล้วของใบเบิก */
+function claimRepay_(req, u) {
+  const list = req.items || [];
+  if (!list.length) return { ok: false, error: 'ยังไม่ได้ติ๊กรายการ' };
+  const method = req.method === 'เงินสด' ? 'เงินสด' : req.method === 'โอน' ? 'โอน' : '';
+  if (!method) return { ok: false, error: 'ต้องเลือกวิธีจ่าย (โอน / เงินสด)' };
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const payD = parseDate_(req.payDate), payYmd = Utilities.formatDate(payD, 'Asia/Bangkok', 'yyyy-MM-dd');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'มีคนกำลังบันทึกอยู่ รอสักครู่แล้วลองใหม่' };
+  try {
+    const sh = claimSheet_(ss), byId = {};
+    claimRows_(sh).forEach(function (c) { byId[c.id] = c; });
+    const errs = [], todo = [], seen = {};
+    list.forEach(function (it) {
+      const id = String(it.id || ''), c = byId[id];
+      if (!c) return errs.push(id + ': ไม่พบรายการ');
+      if (seen[id]) return errs.push(id + ': ส่งมาซ้ำ'); seen[id] = true;
+      if (c.status !== CL_DUE) return errs.push(id + ': สถานะเป็น ' + c.status + ' (จ่ายคืนได้เฉพาะใบที่ค้างจ่ายคืน)');
+      const amt = r2_(it.amount);
+      if (!(amt > 0)) return errs.push(id + ': ต้องใส่ยอดที่จ่ายคืน');
+      if (amt > c.due + 0.005) return errs.push(id + ': ยอดจ่าย ' + amt.toFixed(2) + ' เกินยอดคงค้าง ' + c.due.toFixed(2));
+      todo.push({ c: c, amt: Math.min(amt, c.due) });
+    });
+    const who = {};
+    todo.forEach(function (x) { who[x.c.userId || ('name:' + x.c.by)] = true; });
+    if (Object.keys(who).length > 1) errs.push('ติ๊กรวมหลายคน — บันทึกจ่ายคืนทีละคน');
+    if (errs.length) return { ok: false, error: 'ยังไม่ได้บันทึก — ' + errs.join(' · '), errors: errs };
+
+    const sum = r2_(todo.reduce(function (t, x) { return t + x.amt; }, 0));
+    const now = new Date(), batch = 'PAY' + Utilities.formatDate(now, 'Asia/Bangkok', 'yyMMdd-HHmmss');
+    let slip = '';
+    if (req.slip) {
+      const f = getOrCreate_(getOrCreate_(DriveApp.getFolderById(FOLDER_ID), Utilities.formatDate(payD, 'Asia/Bangkok', 'yyyy-MM')), SUB_SLIP);
+      slip = f.createFile(Utilities.newBlob(Utilities.base64Decode(req.slip), req.slipMime || 'image/jpeg',
+        payYmd + '_' + batch + '_' + safeName_(todo[0].c.by) + '_' + sum.toFixed(2) + '.jpg')).getUrl();
+    }
+    const slipCell = slip || (method === 'โอน' ? 'ไม่มีสลิป' : '');
+    const rs = repaySheet_(ss);
+    rs.getRange(rs.getLastRow() + 1, 1, 1, REPAY_HEAD.length).setValues([[batch, payD, todo[0].c.by, todo[0].c.userId, sum, method, slipCell,
+      todo.map(function (x) { return x.c.id + ':' + x.amt.toFixed(2); }).join(', '), u.name, now]]);
+    let closed = 0;
+    todo.forEach(function (x) {
+      const c = x.c, paid = r2_(c.paidAmt + x.amt), done = paid >= c.total - 0.005;
+      if (done) closed++;
+      sh.getRange(c.row, 10).setValue(done ? CL_PAID : CL_DUE);
+      sh.getRange(c.row, 13, 1, 3).setValues([[method, slipCell, payD]]);
+      sh.getRange(c.row, 23).setValue(batch);
+      sh.getRange(c.row, 25).setValue(done ? c.total : paid);
+    });
+    SpreadsheetApp.flush();
+    return { ok: true, count: todo.length, closed: closed, sum: sum, method: method, slip: !!slip, batch: batch, by: todo[0].c.by };
+  } finally { lock.releaseLock(); }
+}
+
+/* ผู้ดูแลตีกลับ: ต้องมีเหตุผล · คนเบิกส่งใหม่ได้ */
 function claimReject_(req, u) {
   const reason = String(req.reason || '').trim().slice(0, 200);
   if (!reason) return { ok: false, error: 'ต้องใส่เหตุผลที่ตีกลับ' };

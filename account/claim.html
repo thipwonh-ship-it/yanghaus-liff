@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f3864">
-<title>YANG Haus ตั้งเบิก</title>
+<title>YANG Haus เบิกเงิน</title>
 <style>
   :root{--navy:#1f3864;--bg:#f4f6fa;--line:#d9dee8;--ok:#1e8e3e;--warn:#b45309;--err:#c62828}
   *{box-sizing:border-box}
@@ -15,7 +15,7 @@
   .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
   h2{font-size:15px;margin:0 0 10px;color:var(--navy)}
   .seg{display:flex;gap:8px}
-  .seg button{flex:1;padding:12px 4px;font-size:15px;border:2px solid var(--line);background:#fff;border-radius:10px;color:#333}
+  .seg button{flex:1;padding:12px 2px;font-size:15px;border:2px solid var(--line);background:#fff;border-radius:10px;color:#333}
   .seg button.on{border-color:var(--navy);background:#e8edf7;font-weight:700}
   .big{display:block;width:100%;padding:16px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:var(--navy);color:#fff;margin-top:10px}
   .big.alt{background:#fff;color:var(--navy);border:2px solid var(--navy)}
@@ -37,7 +37,14 @@
   .li b{font-size:15px;display:block}
   .li .amt{font-weight:700;white-space:nowrap;text-align:right}
   .st{display:inline-block;font-size:12px;padding:2px 9px;border-radius:10px;white-space:nowrap}
-  .st.w{background:#fff8e1;color:#7a5b00}.st.p{background:#e8f5e9;color:#1b5e20}.st.r{background:#fdecea;color:var(--err)}
+  .st.w{background:#fff8e1;color:#7a5b00}.st.p{background:#e8f5e9;color:#1b5e20}.st.r{background:#fdecea;color:var(--err)}.st.d{background:#e8edf7;color:var(--navy)}
+  .tot{font-size:26px;font-weight:700;color:var(--navy)}
+  .who{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;font-weight:700;margin-bottom:6px}
+  .dl{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+  .dl input[type=checkbox]{width:24px;height:24px;flex:none;margin-top:2px}
+  .dl .t{flex:1}.dl .t b{display:block;font-size:15px}
+  .dl input[type=number]{width:108px;flex:none;text-align:right;padding:9px}
+  .own{font-size:13px;padding:8px 10px;border-radius:8px;background:#fff8e1;color:#7a5b00;margin-top:8px}
   .cl{border:2px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;background:#fff}
   .cl.on{border-color:var(--navy);background:#f6f8fd}
   .cl .top{display:flex;gap:10px;align-items:flex-start}
@@ -58,7 +65,7 @@
 </style>
 </head>
 <body>
-<header><span>🧾 ตั้งเบิก YANG Haus</span><small id="who"></small></header>
+<header><span>🧾 เบิกเงิน YANG Haus</span><small id="who"></small></header>
 <main>
   <div id="vLoad" class="card center"><span class="spin"></span><span id="loadNote">เชื่อมต่อ LINE</span></div>
 
@@ -76,8 +83,9 @@
 
   <div id="vMain" class="hide">
     <div class="seg hide" id="tabs" style="margin-bottom:12px">
-      <button id="tabApprove" type="button" onclick="setTab('approve')">อนุมัติเบิก <span id="waitN"></span></button>
-      <button id="tabMine" type="button" onclick="setTab('mine')">ตั้งเบิกเอง</button>
+      <button id="tabApprove" type="button" onclick="setTab('approve')">อนุมัติ <span id="waitN"></span></button>
+      <button id="tabDue" type="button" onclick="setTab('due')">ค้างจ่ายคืน <span id="dueN"></span></button>
+      <button id="tabMine" type="button" onclick="setTab('mine')">เบิกเอง</button>
     </div>
     <div class="sync hide" id="sync"></div>
     <div id="msg"></div>
@@ -85,11 +93,11 @@
     <!-- ===== พนักงาน: ตั้งเบิก ===== -->
     <section id="pMine" class="hide">
       <div class="card">
-        <h2>1. ถ่ายรูปใบเสร็จที่สำรองจ่ายไป</h2>
+        <h2>1. ถ่ายรูปใบเสร็จที่ออกเงินตัวเองไป</h2>
         <input id="cam" type="file" accept="image/*" capture="environment" class="hide" onchange="gotPhoto(this)">
         <input id="pick" type="file" accept="image/*" class="hide" onchange="gotPhoto(this)">
         <div class="seg"><button type="button" onclick="cam.click()">📷 ถ่ายรูป</button><button type="button" onclick="pick.click()">🖼 เลือกจากอัลบั้ม</button></div>
-        <div class="hint">ต้องมีรูปใบเสร็จทุกครั้ง · ถ่ายให้เห็นทั้งใบ ชัดๆ ตรงๆ · 1 ใบเสร็จ = 1 รายการ</div>
+        <div class="hint">ต้องมีรูปทุกครั้ง · มีใบเสร็จถ่ายใบเสร็จ ไม่มีถ่ายสลิปโอน · 1 ใบ = 1 รายการ</div>
         <img id="prev" class="prev hide" alt="รูปใบเสร็จ">
         <div id="aiBox" class="ai hide"></div>
       </div>
@@ -102,20 +110,34 @@
         <label for="fItems">เบิกค่าอะไร</label><input id="fItems" type="text" placeholder="เช่น ค่าน้ำมัน / เทปกาว / ค่าที่จอดรถ">
         <label for="fVendor">ร้าน / ผู้ขาย</label><input id="fVendor" type="text">
         <label for="fNote">หมายเหตุ (ถ้ามี)</label><input id="fNote" type="text" placeholder="เช่น ไปส่งของลูกค้า ...">
-        <button class="big" id="btnSend" type="button" onclick="sendClaim()">ส่งตั้งเบิก</button>
+        <button class="big" id="btnSend" type="button" onclick="sendClaim()">ส่งเบิก</button>
         <button class="big alt" type="button" onclick="resetForm()">ยกเลิก</button>
       </div>
       <div class="card">
         <h2>รายการของฉัน</h2>
+        <div id="mineDue" class="hint hide" style="margin:0 0 6px"></div>
         <div id="mineList"><div class="hint">กำลังโหลด…</div></div>
       </div>
     </section>
 
-    <!-- ===== ผู้ดูแล: อนุมัติเบิก ===== -->
+    <!-- ===== ผู้ดูแล: อนุมัติเบิก (ลงบัญชี ยังไม่จ่ายคืน) ===== -->
     <section id="pApprove" class="hide">
       <div id="waitList"></div>
+      <div class="card hide" id="apBox">
+        <h2>อนุมัติ</h2>
+        <div class="sumbar" id="apSum"></div>
+        <div class="hint" id="apWarn"></div>
+        <button class="big" id="btnApprove" type="button" onclick="approve()">อนุมัติ</button>
+        <div class="hint">กดแล้วระบบลงบัญชีเต็มยอดให้ทันที (แท็บ ค่าใช้จ่าย หรือ ซื้อ) แก้ภายหลังต้องแก้ในชีท · ยังไม่ถือว่าจ่ายคืน — ไปบันทึกที่แท็บ ค้างจ่ายคืน เมื่อโอนจริง</div>
+      </div>
+    </section>
+
+    <!-- ===== ผู้ดูแล: ค้างจ่ายคืน ===== -->
+    <section id="pDue" class="hide">
+      <div class="card"><div class="hint" style="margin:0">บริษัทค้างจ่ายคืนรวม</div><div class="tot" id="dueTotal">–</div></div>
+      <div id="dueList"></div>
       <div class="card hide" id="payBox">
-        <h2>จ่ายคืน</h2>
+        <h2>บันทึกจ่ายคืน</h2>
         <div class="sumbar" id="paySum"></div>
         <div class="hint" id="payWarn"></div>
         <label>วิธีจ่าย</label>
@@ -127,11 +149,11 @@
         <div class="seg"><button type="button" onclick="slipPick.click()">🖼 เลือกสลิปจากอัลบั้ม</button><button type="button" onclick="slipCam.click()">📷 ถ่ายรูป</button></div>
         <img id="slipPrev" class="prev hide" alt="สลิปโอน" style="max-height:160px">
         <button class="lnk hide" id="slipDel" type="button" onclick="clearSlip()">เอาสลิปออก</button>
-        <button class="big" id="btnPay" type="button" onclick="pay()">อนุมัติ + จ่ายแล้ว</button>
-        <div class="hint">กดแล้วระบบลงแท็บ ค่าใช้จ่าย ให้ทันที แก้ภายหลังต้องแก้ในชีท</div>
+        <button class="big" id="btnPay" type="button" onclick="repay()">บันทึกจ่ายคืน</button>
+        <div class="hint">บันทึกเฉพาะเมื่อโอน/จ่ายเงินจริงแล้ว · ไม่ลงบัญชีซ้ำ (ลงไปแล้วตอนอนุมัติ) · จ่ายน้อยกว่ายอดคงค้างได้ ส่วนที่เหลือยังค้างต่อ</div>
       </div>
       <div class="card">
-        <h2>จ่ายแล้วล่าสุด</h2>
+        <h2>จ่ายคืนล่าสุด</h2>
         <div id="recentList"><div class="hint">–</div></div>
       </div>
     </section>
@@ -143,7 +165,7 @@
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
-const PAGE_VERSION = '2026-11-24a';
+const PAGE_VERSION = '2026-12-12a';
 const LIFF_ID = '2012109669-N03WhvLZ';   // LIFF app "YH ตั้งเบิก" ใน channel "YH ขนส่ง Login" (Endpoint = หน้านี้)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxm5fuyVniisAk14alXdzSMDsvrf_iQ_lI6Ti6hDDPOs--PSsZMVabqC_OwOP7Paa0SWA/exec';   // หลังบ้านเดียวกับจดบัญชี
 const BIZ_LABEL = { 'YANG Haus': 'ยาง', 'ปริ้นเตอร์': 'ปริ้นเตอร์', 'ส่วนกลาง': 'ส่วนกลาง' };
@@ -157,7 +179,8 @@ function today() { const d = new Date(); return d.getFullYear() + '-' + String(d
 function fixDate(v) { const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v || ''); if (!m) return today(); let y = +m[1]; if (y >= 2400) y -= 543; const ny = new Date().getFullYear(); if (y < 2020 || y > ny + 1) return today(); return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0'); }
 
 let idToken = '', sess = '', sub = '', me = null, tab = '', busy = false;
-let imgB64 = '', ai = {}, slipB64 = '', method = '', pend = null, pick_ = {};   // pick_[id] = {on, business, category, hasVat}
+let imgB64 = '', ai = {}, slipB64 = '', method = '', pend = null, pick_ = {};   // pick_[id] = {on, target, business, category, hasVat, inst}
+let dueData = null, pay_ = {};                                                   // pay_[id] = {on, amt}
 
 function view(id) { ['vLoad', 'vDenied', 'vErr', 'vMain'].forEach(v => $(v).classList.toggle('hide', v !== id)); }
 function fail(t) { $('errNote').textContent = t; view('vErr'); }
@@ -233,14 +256,16 @@ function start(m, want) {
   $('tabs').classList.toggle('hide', !m.admin);
   $('fDate').value = today(); $('payDate').value = today();
   view('vMain');
-  setTab(m.admin && want !== 'mine' ? 'approve' : 'mine');
+  setTab(!m.admin || want === 'mine' ? 'mine' : want === 'due' ? 'due' : 'approve');
 }
 function setTab(t) {
   if (busy) return;
   tab = t; msg('', '');
-  $('tabApprove').classList.toggle('on', t === 'approve'); $('tabMine').classList.toggle('on', t === 'mine');
-  $('pApprove').classList.toggle('hide', t !== 'approve'); $('pMine').classList.toggle('hide', t !== 'mine');
-  if (t === 'approve') loadPending(); else loadMine();
+  ['approve', 'due', 'mine'].forEach(x => {
+    $('tab' + x[0].toUpperCase() + x.slice(1)).classList.toggle('on', t === x);
+    $('p' + x[0].toUpperCase() + x.slice(1)).classList.toggle('hide', t !== x);
+  });
+  if (t === 'approve') loadPending(); else if (t === 'due') loadDue(); else loadMine();
 }
 
 /* ---------- พนักงาน: ตั้งเบิก ---------- */
@@ -282,12 +307,23 @@ async function sendClaim() {
   if (gate(r)) return;
   if (!r.ok) return msg('err', 'ยังไม่ได้ส่ง — ' + esc(r.error || 'ไม่ทราบสาเหตุ'));
   resetForm();
-  msg('ok', 'ส่งตั้งเบิกแล้ว <b>' + esc(r.id) + '</b> · ' + fmt(r.total) + ' บาท · รอผู้ดูแลอนุมัติ');
+  msg('ok', 'ส่งเบิกแล้ว <b>' + esc(r.id) + '</b> · ' + fmt(r.total) + ' บาท · รอผู้ดูแลอนุมัติ');
   loadMine();
 }
-function stChip(c) { return c.status === 'จ่ายแล้ว' ? '<span class="st p">จ่ายแล้ว</span>' : c.status === 'ตีกลับ' ? '<span class="st r">ตีกลับ</span>' : '<span class="st w">รออนุมัติ</span>'; }
+const isPaid = c => c.status === 'จ่ายคืนครบ' || c.status === 'จ่ายแล้ว';
+function stChip(c) {
+  return isPaid(c) ? '<span class="st p">จ่ายคืนครบ</span>' : c.status === 'ค้างจ่ายคืน' ? '<span class="st d">ค้างจ่ายคืน</span>'
+    : c.status === 'ตีกลับ' ? '<span class="st r">ตีกลับ</span>' : '<span class="st w">รออนุมัติ</span>';
+}
+/* ข้อความความคืบหน้าการจ่ายคืนของใบที่ค้าง: ผ่อน = งวด k/N · ไม่ผ่อน = จ่ายแล้วบางส่วน/ยังไม่จ่าย */
+function dueText(c) {
+  if (c.inst > 1) return 'ผ่อนคืน ' + c.instPaid + '/' + c.inst + ' งวด · งวดละ ' + fmt(c.per) + ' · คงค้าง ' + fmt(c.due);
+  return c.paidAmt > 0 ? 'จ่ายคืนแล้ว ' + fmt(c.paidAmt) + ' · คงค้าง ' + fmt(c.due) : 'ยังไม่ได้จ่ายคืน';
+}
 function rowHtml(c, showBy) {
-  const sub2 = c.status === 'จ่ายแล้ว' ? 'จ่าย' + esc(c.method) + ' ' + dth(c.paid) : c.status === 'ตีกลับ' ? 'เหตุผล: ' + esc(c.reason) : 'ส่งเมื่อ ' + dth(c.sent);
+  const sub2 = isPaid(c) ? 'จ่ายคืนครบ' + (c.method ? ' (' + esc(c.method) + ')' : '') + ' ' + dth(c.paid)
+    : c.status === 'ค้างจ่ายคืน' ? 'อนุมัติแล้ว · ' + dueText(c)
+    : c.status === 'ตีกลับ' ? 'เหตุผล: ' + esc(c.reason) : 'ส่งเมื่อ ' + dth(c.sent);
   return `<div class="li"><div><b>${showBy ? esc(c.by) + ' · ' : ''}${esc(c.items)}</b>${dth(c.date)}${c.vendor ? ' · ' + esc(c.vendor) : ''}<br><span class="hint">${esc(c.id)} · ${sub2}</span></div><div class="amt">${fmt(c.total)}<br>${stChip(c)}</div></div>`;
 }
 async function loadMine() {
@@ -298,11 +334,18 @@ async function loadMine() {
   if (gate(r)) return;
   if (!r.ok) { $('mineList').innerHTML = '<div class="hint">โหลดรายการไม่ได้: ' + esc(r.error) + '</div>'; return; }
   const wait = r.items.filter(c => c.status === 'รออนุมัติ');
-  $('mineList').innerHTML = (wait.length ? `<div class="hint" style="margin:0 0 4px">รออนุมัติ ${wait.length} รายการ · รวม ${fmt(wait.reduce((t, c) => t + c.total, 0))} บาท</div>` : '') +
-    (r.items.length ? r.items.map(c => rowHtml(c, false)).join('') : '<div class="hint">ยังไม่มีรายการ</div>');
+  const parts = [];
+  if (wait.length) parts.push('รออนุมัติ ' + wait.length + ' รายการ ' + fmt(wait.reduce((t, c) => t + c.total, 0)) + ' บาท');
+  if (r.due > 0) parts.push('บริษัทค้างจ่ายคืน ' + fmt(r.due) + ' บาท');
+  $('mineDue').textContent = parts.join(' · '); $('mineDue').classList.toggle('hide', !parts.length);
+  $('mineList').innerHTML = r.items.length ? r.items.map(c => rowHtml(c, false)).join('') : '<div class="hint">ยังไม่มีรายการ</div>';
 }
 
-/* ---------- ผู้ดูแล: อนุมัติเบิก ---------- */
+/* ---------- ผู้ดูแล: อนุมัติเบิก (ลงบัญชี ยังไม่จ่ายคืน) ---------- */
+function badges(r) {
+  $('waitN').textContent = r.items && r.items.length ? '(' + r.items.length + ')' : '';
+  if (r.dueCount !== undefined) $('dueN').textContent = r.dueCount ? '(' + r.dueCount + ')' : '';
+}
 async function loadPending() {
   sync('กำลังโหลดรายการรออนุมัติ…');
   const r = await post({ action: 'claimPending' });
@@ -315,69 +358,76 @@ async function loadPending() {
   }
   pend = r;
   const keep = pick_; pick_ = {};
-  r.items.forEach(c => { pick_[c.id] = keep[c.id] || { on: false, business: '', category: r.categories.includes(c.category) ? c.category : 'อื่นๆ', hasVat: !!c.hasVat }; });
-  $('waitN').textContent = r.items.length ? '(' + r.items.length + ')' : '';
-  $('recentList').innerHTML = r.recent.length ? r.recent.map(c => rowHtml(c, true)).join('') : '<div class="hint">ยังไม่มี</div>';
+  r.items.forEach(c => { pick_[c.id] = keep[c.id] || { on: false, target: 'exp', business: '', category: r.categories.includes(c.category) ? c.category : 'อื่นๆ', hasVat: !!c.hasVat, inst: 1 }; });
+  badges(r);
   renderPending();
 }
 function renderPending() {
   const r = pend;
-  if (!r.items.length) { $('waitList').innerHTML = '<div class="card center"><b>ไม่มีรายการรออนุมัติ</b>พนักงานส่งตั้งเบิกเข้ามาเมื่อไร จะขึ้นที่นี่</div>'; $('payBox').classList.add('hide'); return; }
-  $('waitList').innerHTML = `<div class="hint" style="margin:0 2px 8px">รออนุมัติ ${r.items.length} รายการ · รวม ${fmt(r.total)} บาท · ติ๊กได้หลายใบต่อการจ่าย 1 ครั้ง (คนเดียวกัน)</div>` + r.items.map(c => {
-    const p = pick_[c.id];
-    return `<div class="cl ${p.on ? 'on' : ''}" id="cl_${esc(c.id)}">
-      <div class="top"><input type="checkbox" aria-label="เลือก ${esc(c.id)}" ${p.on ? 'checked' : ''} onchange="tick('${esc(c.id)}',this.checked)">
+  if (!r.items.length) { $('waitList').innerHTML = '<div class="card center"><b>ไม่มีรายการรออนุมัติ</b>มีคนส่งเบิกเข้ามาเมื่อไร จะขึ้นที่นี่</div>'; $('apBox').classList.add('hide'); return; }
+  $('waitList').innerHTML = `<div class="hint" style="margin:0 2px 8px">รออนุมัติ ${r.items.length} รายการ · รวม ${fmt(r.total)} บาท · ติ๊กได้หลายใบ</div>` + r.items.map(c => {
+    const p = pick_[c.id], id = esc(c.id);
+    const head = `<div class="top">${c.mine ? '' : `<input type="checkbox" aria-label="เลือก ${id}" ${p.on ? 'checked' : ''} onchange="tick('${id}',this.checked)">`}
         <div class="t"><b>${esc(c.by)} · ${esc(c.items)}</b>${dth(c.date)}${c.vendor ? ' · ' + esc(c.vendor) : ''}${c.note ? '<br>หมายเหตุ: ' + esc(c.note) : ''}<br>
-          <a href="${esc(c.photo)}" target="_blank" rel="noopener">ดูใบเสร็จ</a> <span class="hint">· ${esc(c.id)}</span></div>
-        <div class="amt">${fmt(c.total)}</div></div>
-      <label>ธุรกิจ (ต้องเลือก)</label>
-      <div class="biz">${r.business.map(b => `<button type="button" class="${p.business === b ? 'on' : ''}" onclick="setBiz('${esc(c.id)}','${esc(b)}')">${esc(BIZ_LABEL[b] || b)}</button>`).join('')}</div>
-      <label for="cat_${esc(c.id)}">ประเภทค่าใช้จ่าย</label>
-      <select id="cat_${esc(c.id)}" onchange="pick_['${esc(c.id)}'].category=this.value">${r.categories.map(x => `<option ${x === p.category ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <label class="chk"><input type="checkbox" ${p.hasVat ? 'checked' : ''} onchange="pick_['${esc(c.id)}'].hasVat=this.checked"> เป็นใบกำกับภาษี (เคลม VAT ได้)${c.invNo ? ' · เลขที่ ' + esc(c.invNo) : ''}</label>
-      <button class="lnk" type="button" onclick="askReject('${esc(c.id)}')">ตีกลับรายการนี้</button>
-      <div id="rj_${esc(c.id)}" class="hide"><input type="text" id="rjt_${esc(c.id)}" placeholder="เหตุผลที่ตีกลับ (พนักงานจะเห็น)" aria-label="เหตุผลที่ตีกลับ"><button class="big alt" type="button" onclick="reject('${esc(c.id)}')">ยืนยันตีกลับ</button></div>
+          <a href="${esc(c.photo)}" target="_blank" rel="noopener">ดูใบเสร็จ</a> <span class="hint">· ${id}</span></div>
+        <div class="amt">${fmt(c.total)}</div></div>`;
+    if (c.mine) return `<div class="cl" id="cl_${id}">${head}<div class="own">ใบเบิกของคุณเอง — อนุมัติเองไม่ได้ ให้ผู้ดูแลอีกคนอนุมัติ</div></div>`;
+    const buy = p.target === 'buy';
+    return `<div class="cl ${p.on ? 'on' : ''}" id="cl_${id}">${head}
+      <label>ลงบัญชีที่</label>
+      <div class="biz"><button type="button" class="${buy ? '' : 'on'}" onclick="setTarget('${id}','exp')">ค่าใช้จ่าย</button><button type="button" class="${buy ? 'on' : ''}" onclick="setTarget('${id}','buy')">ซื้อของมาขาย</button></div>
+      ${buy ? '<div class="hint">ซื้อยาง/ล้อมาขายต่อ → แท็บ ซื้อ (ธุรกิจ YANG Haus)</div>' : `<label>ธุรกิจ (ต้องเลือก)</label>
+      <div class="biz">${r.business.map(b => `<button type="button" class="${p.business === b ? 'on' : ''}" onclick="setBiz('${id}','${esc(b)}')">${esc(BIZ_LABEL[b] || b)}</button>`).join('')}</div>
+      <label for="cat_${id}">ประเภทค่าใช้จ่าย</label>
+      <select id="cat_${id}" onchange="pick_['${id}'].category=this.value">${r.categories.map(x => `<option ${x === p.category ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}
+      <label class="chk"><input type="checkbox" ${p.hasVat ? 'checked' : ''} onchange="pick_['${id}'].hasVat=this.checked"> เป็นใบกำกับภาษี (เคลม VAT ได้)${c.invNo ? ' · เลขที่ ' + esc(c.invNo) : ''}</label>
+      <label for="inst_${id}">บริษัทจ่ายคืนกี่งวด (1 = จ่ายคืนครั้งเดียว)</label>
+      <input id="inst_${id}" type="number" min="1" max="60" step="1" inputmode="numeric" value="${p.inst}" oninput="setInst('${id}',this.value)">
+      <div class="hint" id="instH_${id}">${instHint(c, p)}</div>
+      <button class="lnk" type="button" onclick="askReject('${id}')">ตีกลับรายการนี้</button>
+      <div id="rj_${id}" class="hide"><input type="text" id="rjt_${id}" placeholder="เหตุผลที่ตีกลับ (คนเบิกจะเห็น)" aria-label="เหตุผลที่ตีกลับ"><button class="big alt" type="button" onclick="reject('${id}')">ยืนยันตีกลับ</button></div>
     </div>`;
   }).join('');
-  renderPay();
+  renderApprove();
 }
-function chosen() { return pend.items.filter(c => pick_[c.id] && pick_[c.id].on); }
-function tick(id, on) { pick_[id].on = on; $('cl_' + id).classList.toggle('on', on); renderPay(); }
+const instOk = v => Number.isInteger(v) && v >= 1 && v <= 60;
+function instHint(c, p) { return !instOk(p.inst) ? 'ใส่เลข 1–60' : p.inst > 1 ? 'ผ่อนคืน ' + p.inst + ' งวด · งวดละ ' + fmt(c.total / p.inst) + ' บาท' : ''; }
+function chosen() { return pend.items.filter(c => !c.mine && pick_[c.id] && pick_[c.id].on); }
+function tick(id, on) { pick_[id].on = on; $('cl_' + id).classList.toggle('on', on); renderApprove(); }
 function setBiz(id, b) { pick_[id].business = b; if (!pick_[id].on) pick_[id].on = true; renderPending(); }
-function setMethod(m) { method = m; $('mTransfer').classList.toggle('on', m === 'โอน'); $('mCash').classList.toggle('on', m === 'เงินสด'); renderPay(); }
-function renderPay() {
+function setTarget(id, t) { pick_[id].target = t; if (!pick_[id].on) pick_[id].on = true; renderPending(); }
+function setInst(id, v) {
+  pick_[id].inst = v === '' ? NaN : Number(v);
+  const c = pend.items.find(x => x.id === id), h = $('instH_' + id);
+  h.textContent = instHint(c, pick_[id]); h.style.color = instOk(pick_[id].inst) ? '' : 'var(--err)';
+  renderApprove();
+}
+function renderApprove() {
   const sel = chosen();
-  $('payBox').classList.toggle('hide', !sel.length);
+  $('apBox').classList.toggle('hide', !sel.length);
   if (!sel.length) return;
-  const sum = sel.reduce((t, c) => t + c.total, 0), people = [...new Set(sel.map(c => c.by))];
-  $('paySum').textContent = 'เลือก ' + sel.length + ' ใบ · จ่ายคืน ' + fmt(sum) + ' บาท' + (people.length === 1 ? ' ให้ ' + people[0] : '');
+  const sum = sel.reduce((t, c) => t + c.total, 0);
+  $('apSum').textContent = 'เลือก ' + sel.length + ' ใบ · ลงบัญชี ' + fmt(sum) + ' บาท';
   const warn = [];
-  if (people.length > 1) warn.push('ติ๊กรวมหลายคน (' + people.join(', ') + ') — จ่ายทีละคน');
-  const noBiz = sel.filter(c => !pick_[c.id].business).length;
+  const noBiz = sel.filter(c => pick_[c.id].target !== 'buy' && !pick_[c.id].business).length;
   if (noBiz) warn.push('ยังไม่ได้เลือกธุรกิจ ' + noBiz + ' ใบ');
-  if (!method) warn.push('เลือกวิธีจ่าย');
-  $('payWarn').textContent = warn.join(' · '); $('payWarn').style.color = warn.length ? 'var(--err)' : '';
-  $('btnPay').disabled = warn.length > 0 || busy;
-  $('btnPay').textContent = 'อนุมัติ + จ่ายแล้ว ' + fmt(sum) + ' บาท';
+  const badInst = sel.filter(c => !instOk(pick_[c.id].inst)).length;
+  if (badInst) warn.push('จำนวนงวดไม่ถูกต้อง ' + badInst + ' ใบ (ใส่เลข 1–60)');
+  $('apWarn').textContent = warn.join(' · '); $('apWarn').style.color = warn.length ? 'var(--err)' : '';
+  $('btnApprove').disabled = warn.length > 0 || busy;
+  $('btnApprove').textContent = 'อนุมัติ ' + sel.length + ' ใบ (ยังไม่จ่ายคืน)';
 }
-async function gotSlip(inp) {
-  const f = inp.files[0]; inp.value = ''; if (!f) return;
-  let s; try { s = await shrink(f, 1600, 0.85); } catch (e) { return msg('err', esc(e.message || e)); }
-  slipB64 = s.b64; $('slipPrev').src = s.url; $('slipPrev').classList.remove('hide'); $('slipDel').classList.remove('hide');
-}
-function clearSlip() { slipB64 = ''; $('slipPrev').classList.add('hide'); $('slipDel').classList.add('hide'); }
-async function pay() {
+async function approve() {
   const sel = chosen();
-  if (busy || !sel.length || !method) return;
-  busy = true; renderPay(); msg('wait', '<span class="spin"></span>กำลังบันทึก… อย่าปิดหน้านี้');
-  const r = await post({ action: 'claimPay', method, payDate: fixDate($('payDate').value), slip: slipB64, slipMime: 'image/jpeg',
-    items: sel.map(c => ({ id: c.id, business: pick_[c.id].business, category: pick_[c.id].category, hasVat: pick_[c.id].hasVat })) });
+  if (busy || !sel.length) return;
+  busy = true; renderApprove(); msg('wait', '<span class="spin"></span>กำลังบันทึก… อย่าปิดหน้านี้');
+  const r = await post({ action: 'claimApprove',
+    items: sel.map(c => { const p = pick_[c.id]; return { id: c.id, target: p.target, business: p.business, category: p.category, hasVat: p.hasVat, installments: p.inst }; }) });
   busy = false;
   if (gate(r)) return;
-  if (!r.ok) { renderPay(); return msg('err', esc(r.error || 'บันทึกไม่สำเร็จ') + (r.code === 'net' ? ' — กดโหลดหน้าใหม่เพื่อเช็คว่าบันทึกไปแล้วหรือยัง ก่อนกดซ้ำ' : '')); }
-  clearSlip(); setMethod(''); $('payDate').value = today();
+  if (!r.ok) { renderApprove(); return msg('err', esc(r.error || 'บันทึกไม่สำเร็จ') + (r.code === 'net' ? ' — กดโหลดหน้าใหม่เพื่อเช็คว่าบันทึกไปแล้วหรือยัง ก่อนกดซ้ำ' : '')); }
   await loadPending();
-  msg('ok', 'อนุมัติ + จ่ายแล้ว ' + r.count + ' ใบ · ' + fmt(r.sum) + ' บาท (' + esc(r.method) + (r.method === 'โอน' ? (r.slip ? ' · แนบสลิปแล้ว' : ' · ไม่มีสลิป') : '') + ') · ลงแท็บค่าใช้จ่ายแล้ว');
+  msg('ok', 'อนุมัติ ' + r.count + ' ใบ · ลงบัญชี ' + fmt(r.sum) + ' บาทแล้ว · ตอนนี้อยู่ที่แท็บ ค้างจ่ายคืน — โอนคืนแล้วไปบันทึกที่นั่น');
 }
 function askReject(id) { $('rj_' + id).classList.toggle('hide'); if (!$('rj_' + id).classList.contains('hide')) $('rjt_' + id).focus(); }
 async function reject(id) {
@@ -391,6 +441,82 @@ async function reject(id) {
   if (!r.ok) return msg('err', esc(r.error || 'ตีกลับไม่สำเร็จ'));
   await loadPending();
   msg('ok', 'ตีกลับ ' + esc(id) + ' แล้ว');
+}
+
+/* ---------- ผู้ดูแล: ค้างจ่ายคืน ---------- */
+const allDue = () => dueData ? dueData.people.flatMap(p => p.items) : [];
+/* ยอดที่เสนอให้จ่ายรอบนี้: ผ่อน = 1 งวด (งวดสุดท้าย = ยอดที่เหลือ) · ไม่ผ่อน = ทั้งยอดคงค้าง */
+function suggest(c) { return c.inst > 1 && c.inst - c.instPaid > 1 ? Math.min(c.per, c.due) : c.due; }
+async function loadDue() {
+  sync('กำลังโหลดยอดค้างจ่ายคืน…');
+  const r = await post({ action: 'claimDue' });
+  if (tab !== 'due') return;
+  sync('');
+  if (gate(r)) return;
+  if (!r.ok) {
+    if (r.code === 'role') { $('tabs').classList.add('hide'); return setTab('mine'); }
+    $('dueList').innerHTML = '<div class="card"><div class="hint">โหลดรายการไม่ได้: ' + esc(r.error) + '</div></div>'; return;
+  }
+  dueData = r;
+  const keep = pay_; pay_ = {};
+  allDue().forEach(c => { pay_[c.id] = keep[c.id] && keep[c.id].amt <= c.due + 0.005 ? keep[c.id] : { on: false, amt: suggest(c) }; });
+  const n = allDue().length; $('dueN').textContent = n ? '(' + n + ')' : '';
+  $('dueTotal').textContent = fmt(r.total) + ' บาท';
+  $('recentList').innerHTML = r.recent.length ? r.recent.map(x =>
+    `<div class="li"><div><b>${esc(x.by)}</b>${dth(x.date)} · ${esc(x.method)}<br><span class="hint">${esc(x.claims)} · บันทึกโดย ${esc(x.recorder)}</span></div><div class="amt">${fmt(x.amount)}</div></div>`).join('') : '<div class="hint">ยังไม่มี</div>';
+  renderDue();
+}
+function renderDue() {
+  const r = dueData;
+  if (!r.people.length) { $('dueList').innerHTML = '<div class="card center"><b>ไม่มียอดค้างจ่ายคืน</b>ใบเบิกที่อนุมัติแล้วและยังไม่ได้โอนคืน จะขึ้นที่นี่</div>'; $('payBox').classList.add('hide'); return; }
+  $('dueList').innerHTML = r.people.map(p => `<div class="card"><div class="who"><span>${esc(p.by)}</span><span>${fmt(p.due)}</span></div>
+    <div class="hint" style="margin:0 0 4px">${p.items.length} ใบ · ติ๊กใบที่จ่ายคืนรอบนี้ แก้ยอดได้ถ้าจ่ายบางส่วน</div>` + p.items.map(c => {
+      const q = pay_[c.id], id = esc(c.id);
+      return `<div class="dl"><input type="checkbox" aria-label="จ่ายคืน ${id}" ${q.on ? 'checked' : ''} onchange="tickDue('${id}',this.checked)">
+        <div class="t"><b>${esc(c.items)}</b>${dth(c.date)}${c.vendor ? ' · ' + esc(c.vendor) : ''} · ยอดเต็ม ${fmt(c.total)}<br>
+          <span class="hint">${id} · ${dueText(c)}${c.ref ? ' · ' + esc(c.ref) : ''}</span></div>
+        <input type="number" step="0.01" min="0" inputmode="decimal" aria-label="ยอดจ่ายคืน ${id}" value="${Number(q.amt).toFixed(2)}" oninput="setAmt('${id}',this.value)"></div>`;
+    }).join('') + '</div>').join('');
+  renderPay();
+}
+function chosenDue() { return allDue().filter(c => pay_[c.id] && pay_[c.id].on); }
+function tickDue(id, on) { pay_[id].on = on; renderPay(); }
+function setAmt(id, v) { pay_[id].amt = v === '' ? NaN : Number(v); if (!pay_[id].on) { pay_[id].on = true; renderDue(); } else renderPay(); }
+function setMethod(m) { method = m; $('mTransfer').classList.toggle('on', m === 'โอน'); $('mCash').classList.toggle('on', m === 'เงินสด'); renderPay(); }
+function renderPay() {
+  const sel = chosenDue();
+  $('payBox').classList.toggle('hide', !sel.length);
+  if (!sel.length) return;
+  const people = [...new Set(sel.map(c => c.by))];
+  const bad = sel.filter(c => { const a = pay_[c.id].amt; return !(a > 0) || a > c.due + 0.005; });
+  const sum = sel.reduce((t, c) => t + (pay_[c.id].amt > 0 ? pay_[c.id].amt : 0), 0);
+  $('paySum').textContent = 'เลือก ' + sel.length + ' ใบ · จ่ายคืน ' + fmt(sum) + ' บาท' + (people.length === 1 ? ' ให้ ' + people[0] : '');
+  const warn = [];
+  if (people.length > 1) warn.push('ติ๊กรวมหลายคน (' + people.join(', ') + ') — บันทึกทีละคน');
+  if (bad.length) warn.push('ยอดจ่ายไม่ถูกต้อง ' + bad.length + ' ใบ (ต้องมากกว่า 0 และไม่เกินยอดคงค้าง)');
+  if (!method) warn.push('เลือกวิธีจ่าย');
+  $('payWarn').textContent = warn.join(' · '); $('payWarn').style.color = warn.length ? 'var(--err)' : '';
+  $('btnPay').disabled = warn.length > 0 || busy;
+  $('btnPay').textContent = 'บันทึกจ่ายคืน ' + fmt(sum) + ' บาท';
+}
+async function gotSlip(inp) {
+  const f = inp.files[0]; inp.value = ''; if (!f) return;
+  let s; try { s = await shrink(f, 1600, 0.85); } catch (e) { return msg('err', esc(e.message || e)); }
+  slipB64 = s.b64; $('slipPrev').src = s.url; $('slipPrev').classList.remove('hide'); $('slipDel').classList.remove('hide');
+}
+function clearSlip() { slipB64 = ''; $('slipPrev').classList.add('hide'); $('slipDel').classList.add('hide'); }
+async function repay() {
+  const sel = chosenDue();
+  if (busy || !sel.length || !method) return;
+  busy = true; renderPay(); msg('wait', '<span class="spin"></span>กำลังบันทึก… อย่าปิดหน้านี้');
+  const r = await post({ action: 'claimRepay', method, payDate: fixDate($('payDate').value), slip: slipB64, slipMime: 'image/jpeg',
+    items: sel.map(c => ({ id: c.id, amount: pay_[c.id].amt })) });
+  busy = false;
+  if (gate(r)) return;
+  if (!r.ok) { renderPay(); return msg('err', esc(r.error || 'บันทึกไม่สำเร็จ') + (r.code === 'net' ? ' — กดโหลดหน้าใหม่เพื่อเช็คว่าบันทึกไปแล้วหรือยัง ก่อนกดซ้ำ' : '')); }
+  clearSlip(); setMethod(''); $('payDate').value = today(); pay_ = {};
+  await loadDue();
+  msg('ok', 'บันทึกจ่ายคืน ' + esc(r.by) + ' ' + fmt(r.sum) + ' บาทแล้ว (' + esc(r.method) + (r.method === 'โอน' ? (r.slip ? ' · แนบสลิปแล้ว' : ' · ไม่มีสลิป') : '') + ') · ปิดครบ ' + r.closed + ' จาก ' + r.count + ' ใบ');
 }
 init();
 </script>
